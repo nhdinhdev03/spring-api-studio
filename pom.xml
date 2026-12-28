@@ -264,7 +264,6 @@
                                     <goal>sign</goal>
                                 </goals>
                                 <configuration>
-                                    <passphraseServerId>gpg.passphrase</passphraseServerId>
                                     <gpgArguments>
                                         <arg>--pinentry-mode</arg>
                                         <arg>loopback</arg>

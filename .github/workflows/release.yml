@@ -36,7 +36,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG_VERSION="${GITHUB_REF_NAME#v}"
-          POM_VERSION="$(mvn -B -q -DforceStdout help:evaluate -Dexpression=project.version)"
+          POM_VERSION="$(mvn -B -N -q -DforceStdout help:evaluate -Dexpression=project.version)"
           echo "Tag version: ${TAG_VERSION}, POM version: ${POM_VERSION}"
           test "${TAG_VERSION}" = "${POM_VERSION}"
 

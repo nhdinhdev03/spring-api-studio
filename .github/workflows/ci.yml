@@ -62,7 +62,7 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Build demo Docker image
-        run: docker build --build-arg SKIP_TESTS=true -t spring-api-studio-demo:ci .
+        run: docker buildx build --load --build-arg SKIP_TESTS=true -t spring-api-studio-demo:ci .
 
       - name: Verify non-root user and container health
         run: |
@@ -75,6 +75,7 @@ jobs:
             STATUS="$(docker inspect --format '{{.State.Health.Status}}' studio-smoke)"
             echo "Healthcheck attempt ${attempt}/30: ${STATUS}"
             if [ "${STATUS}" = "healthy" ]; then
+              curl -fsS http://127.0.0.1:8080/api-studio/internal/info | grep -q '"sqlProfilerEnabled":true'
               exit 0
             fi
             if [ "${STATUS}" = "unhealthy" ]; then

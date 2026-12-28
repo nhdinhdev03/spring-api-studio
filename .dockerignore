@@ -3,6 +3,9 @@
 **/target
 docs/assets
 scripts
+playground
+_site
+CI_CD_REMEDIATION_REPORT.md
 .idea
 .vscode
 *.iml
