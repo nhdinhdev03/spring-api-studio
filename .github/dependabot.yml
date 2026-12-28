@@ -33,5 +33,5 @@ updates:
     ignore:
       - dependency-name: "eclipse-temurin"
         versions: [ ">= 22.0.0" ]
+      # Floating tag already tracks Maven 3.9.x + JDK 21 LTS patches; avoid JDK suffix bumps like 3.9-eclipse-temurin-26.
       - dependency-name: "maven"
-        versions: [ ">= 3.10.0" ]
