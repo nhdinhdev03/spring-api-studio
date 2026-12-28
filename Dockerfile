@@ -7,7 +7,8 @@ COPY spring-api-studio-autoconfigure/pom.xml spring-api-studio-autoconfigure/
 COPY spring-api-studio-starter/pom.xml spring-api-studio-starter/
 COPY spring-api-studio-test/pom.xml spring-api-studio-test/
 COPY spring-api-studio-demo/pom.xml spring-api-studio-demo/
-RUN --mount=type=cache,target=/root/.m2 mvn -B dependency:go-offline -DskipTests
+# Populate /root/.m2 in the build-stage layer so BuildKit GHA cache persists it (final runtime image only copies extracted/).
+RUN mvn -B -ntp dependency:go-offline -DskipTests
 
 COPY spring-api-studio-autoconfigure/src spring-api-studio-autoconfigure/src
 COPY spring-api-studio-starter/src spring-api-studio-starter/src
@@ -15,7 +16,7 @@ COPY spring-api-studio-test/src spring-api-studio-test/src
 COPY spring-api-studio-demo/src spring-api-studio-demo/src
 
 ARG SKIP_TESTS=false
-RUN --mount=type=cache,target=/root/.m2 mvn -B clean package -DskipTests=${SKIP_TESTS}
+RUN mvn -B -ntp clean package -DskipTests=${SKIP_TESTS}
 RUN set -eux; \
     JAR="$(find spring-api-studio-demo/target -maxdepth 1 -type f -name 'spring-api-studio-demo-*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*.original')"; \
     test "$(echo "${JAR}" | wc -l)" -eq 1; \
