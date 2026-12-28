@@ -36,3 +36,6 @@ __pycache__/
 
 # Temporary media recordings
 scripts/_tmp/
+
+# GitHub Pages build output
+_site/

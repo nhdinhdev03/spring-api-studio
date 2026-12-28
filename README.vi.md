@@ -7,11 +7,12 @@
 **Spring Boot 3 Starter cắm-là-chạy: biến `/api-studio` thành API Console chuẩn IDE tích hợp 7 Guided Labs, Multi-Role JWT Switcher, SQL / N+1 / Duplicate / OSIV Profiler chuyên sâu, `EXPLAIN` chỉ-đọc và cổng kiểm thử hồi quy SQL cho CI/CD (`spring-api-studio-test`) — không phụ thuộc thư viện UI hay JDBC proxy bên ngoài.**
 
 [![Version](https://img.shields.io/badge/Version-0.3.0-10B981.svg)](./CHANGELOG.md)
+[![Live Playground](https://img.shields.io/badge/Live%20Playground-D%C3%B9ng%20th%E1%BB%AD%20ngay-38BDF8?logo=githubpages&logoColor=white)](https://nhdinhdev03.github.io/spring-api-studio/)
 [![Java 17+](https://img.shields.io/badge/Java-17%2B-orange?logo=openjdk&logoColor=white)](https://adoptium.net/)
 [![Spring Boot 3.4](https://img.shields.io/badge/Spring%20Boot-3.4.5-6DB33F?logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981.svg)](./LICENSE)
 
-**[English](./README.md)** · **[Tiếng Việt](./README.vi.md)** · **[Quyết định kiến trúc (ADR-0001)](./docs/adr/0001-architecture-decisions.md)** · **[Bộ bài viết Dev.to / Daily.dev](./docs/devto-article.md)** · **[Changelog](./CHANGELOG.md)**
+**[Live Playground](https://nhdinhdev03.github.io/spring-api-studio/)** · **[English](./README.md)** · **[Tiếng Việt](./README.vi.md)** · **[Quyết định kiến trúc (ADR-0001)](./docs/adr/0001-architecture-decisions.md)** · **[Bộ bài viết Dev.to / Daily.dev](./docs/devto-article.md)** · **[Changelog](./CHANGELOG.md)**
 
 </div>
 
@@ -19,7 +20,11 @@
 
 ## Demo trực tiếp (`v0.3.0`)
 
+> **[Mở Interactive Playground →](https://nhdinhdev03.github.io/spring-api-studio/)** *(dùng thử tức thì trên GitHub Pages trong 3 giây — đủ 17 Routes, 7/7 Labs bấm `Run All`, JWT HS256 thật, Compare `7 → 2 → 1 SQL`, Slow SQL, Batch Insert & `EXPLAIN`)*.
+>
 > Swagger UI chỉ cho bạn biết API trả về JSON gì. **Spring API Studio chỉ thẳng 7 câu SQL, vị trí `Class.java:line`, bắt truy vấn trùng lặp & OSIV lazy-load, chạy `EXPLAIN` an toàn và đánh trượt CI ngay khi phát sinh lỗi N+1.**
+
+> **Phân biệt Interactive Sandbox & Spring Boot thật:** Bản GitHub Pages tự động sao chép nguyên bản giao diện starter (`index.html`, `app.css`, `app.js`) qua GitHub Actions và chặn `fetch` ngay trong trình duyệt để tải `< 100ms`, không bao giờ ngủ server. Để kiểm thử hiệu năng thật của JDBC Proxy, HikariCP, Hibernate N+1, PostgreSQL Testcontainers và cổng CI `spring-api-studio-test`, hãy chạy bằng Maven / Docker bên dưới.
 
 ![Spring API Studio v0.3.0 Demo](./docs/assets/demo.gif)
 

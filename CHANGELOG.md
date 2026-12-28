@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Demo Security & Exception Scoping**: Demo `DemoSecurityConfig` changed fallback from `.anyRequest().permitAll()` to `.anyRequest().authenticated()` with UTF-8 RFC 7807 writers; `GlobalExceptionHandler` is scoped to the demo package and returns aggregated `Map<String, List<String>>` field errors plus `400`/`409` handlers.
 
 ### Added
+- **Interactive Playground on GitHub Pages (`playground/`, `scripts/build-playground.mjs`, `.github/workflows/pages.yml`)**: Zero-drift static browser sandbox copying starter UI assets verbatim with SHA-256 `?v=` cache-busting, strict CSP, Open Graph metadata, and `playground-runtime.js` intercepting `fetch` (real HS256 JWTs, refresh rotation, `jti` revocation, RBAC, in-memory commerce DB, SQL/N+1/DUP analyzer, dialect-aware `EXPLAIN`, all 17 routes, all 7 guided labs, transparent sandbox badge, and `Run Spring Boot ↗` link). Verified by Playwright E2E (`scripts/verify-e2e.py`) and the new `playground-verify` job in `ci.yml`.
 - **CI/CD SQL Regression Gate (`spring-api-studio-test` module)**:
   - JUnit 5 annotations: `@AssertNoNPlusOne`, `@MaxSqlQueries`, `@AssertNoDuplicateQueries`, `@AssertNoOsiv`, and composite `@SqlBudget` backed by `SqlProfilerExtension`.
   - `SqlProfilerTestContextCustomizerFactory` (`META-INF/spring.factories`) automatically registers the `DataSource` proxy in `@DataJpaTest` / `@JdbcTest` slices while preserving auto-configuration in `@SpringBootTest`.

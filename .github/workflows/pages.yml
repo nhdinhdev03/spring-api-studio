@@ -1,0 +1,59 @@
+name: Deploy Interactive Playground
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'spring-api-studio-autoconfigure/src/main/resources/META-INF/spring-api-studio/**'
+      - 'playground/**'
+      - 'scripts/build-playground.mjs'
+      - 'docs/assets/social-preview.png'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate JS syntax and build zero-drift playground
+        run: |
+          node --check playground/playground-runtime.js
+          node --check scripts/build-playground.mjs
+          node scripts/build-playground.mjs --out _site
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

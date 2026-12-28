@@ -7,11 +7,12 @@
 **A drop-in Spring Boot 3 starter that turns `/api-studio` into an IDE-grade API Console, Multi-Role JWT Switcher, Guided Practice Lab, real-time SQL / N+1 Query Profiler, and JUnit 5 CI/CD SQL Regression Gate — with zero external UI or JDBC proxy dependencies.**
 
 [![Version](https://img.shields.io/badge/Version-0.3.0-10B981.svg)](./CHANGELOG.md)
+[![Live Playground](https://img.shields.io/badge/Live%20Playground-Try%20Now-38BDF8?logo=githubpages&logoColor=white)](https://nhdinhdev03.github.io/spring-api-studio/)
 [![Java 17+](https://img.shields.io/badge/Java-17%2B-orange?logo=openjdk&logoColor=white)](https://adoptium.net/)
 [![Spring Boot 3.4](https://img.shields.io/badge/Spring%20Boot-3.4.5-6DB33F?logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981.svg)](./LICENSE)
 
-**[English](./README.md)** · **[Tiếng Việt](./README.vi.md)** · **[Architecture Decisions (ADR-0001)](./docs/adr/0001-architecture-decisions.md)** · **[Dev.to / Daily.dev Launch Kit](./docs/devto-article.md)** · **[Changelog](./CHANGELOG.md)**
+**[Live Playground](https://nhdinhdev03.github.io/spring-api-studio/)** · **[English](./README.md)** · **[Tiếng Việt](./README.vi.md)** · **[Architecture Decisions (ADR-0001)](./docs/adr/0001-architecture-decisions.md)** · **[Dev.to / Daily.dev Launch Kit](./docs/devto-article.md)** · **[Changelog](./CHANGELOG.md)**
 
 </div>
 
@@ -19,7 +20,11 @@
 
 ## Live Demo in Action (`v0.3.0`)
 
+> **[Launch Interactive Playground →](https://nhdinhdev03.github.io/spring-api-studio/)** *(instant browser sandbox on GitHub Pages — zero server spin-up, 17 routes, 7/7 labs with `Run All`, real HS256 JWTs, `7 → 2 → 1 SQL` Compare, Slow SQL, Batch Insert & `EXPLAIN`)*.
+>
 > Swagger UI tells you what your API returned. **Spring API Studio tells you it fired 7 SQL queries, pinpoints `Class.java:line`, catches duplicates & OSIV lazy loads, runs read-only `EXPLAIN`, and fails CI before N+1 regressions merge.**
+
+> **Interactive Sandbox vs Real Spring Boot:** The GitHub Pages playground copies the exact starter UI (`index.html`, `app.css`, `app.js`) via CI with zero drift and intercepts `fetch` in-browser for instant evaluation. For real JDBC Proxy, HikariCP, Hibernate N+1, PostgreSQL Testcontainers, and JUnit 5 CI regression gates, run the Maven / Docker quick start below.
 
 ![Spring API Studio v0.3.0 Animated Demo](./docs/assets/demo.gif)
 

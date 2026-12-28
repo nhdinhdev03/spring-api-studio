@@ -11,6 +11,8 @@ It *never* tells you it quietly fired **7 SQL queries**, which `Class.java:line`
 
 Meet **[Spring API Studio v0.3.0](https://github.com/nhdinhdev03/spring-api-studio)** — a drop-in Spring Boot 3 starter that turns `/api-studio` into a modern API Console with **7 interactive practice labs**, a **JUnit 5 CI/CD SQL Regression Gate**, **stack-trace origin & read-only `EXPLAIN`**, **multi-role JWT switching**, and **side-by-side N+1 benchmarking**.
 
+> **[Try the Live Interactive Playground →](https://nhdinhdev03.github.io/spring-api-studio/)** *(zero-setup browser sandbox on GitHub Pages — 17 routes, 7/7 labs, real HS256 JWTs, `7 → 2 → 1 SQL` compare & `EXPLAIN`).*
+
 ![Spring API Studio v0.3.0 Demo](https://raw.githubusercontent.com/nhdinhdev03/spring-api-studio/main/docs/assets/demo.gif)
 
 ---
