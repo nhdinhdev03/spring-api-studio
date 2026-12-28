@@ -15,7 +15,24 @@ public final class StudioTraceContextHolder {
     }
 
     public static void set(StudioTraceContext context) {
-        CURRENT.set(context);
+        if (context == null) {
+            CURRENT.remove();
+        } else {
+            CURRENT.set(context);
+        }
+    }
+
+    /**
+     * Replaces the current thread-local context and returns the previous one (removing when {@code next} is null).
+     */
+    public static StudioTraceContext swap(StudioTraceContext next) {
+        StudioTraceContext previous = CURRENT.get();
+        if (next == null) {
+            CURRENT.remove();
+        } else {
+            CURRENT.set(next);
+        }
+        return previous;
     }
 
     public static void clear() {

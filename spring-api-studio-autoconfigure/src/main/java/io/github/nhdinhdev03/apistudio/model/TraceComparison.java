@@ -10,6 +10,30 @@ public record TraceComparison(
         double sqlCountReductionPct,
         double sqlTimeDeltaMs,
         double durationDeltaMs,
-        boolean nPlusOneResolved
+        boolean nPlusOneResolved,
+        boolean nPlusOneRegressed
 ) {
+    /**
+     * Backward-compatible constructor defaulting {@code nPlusOneRegressed} to false.
+     */
+    public TraceComparison(
+            ApiTraceRecord baseline,
+            ApiTraceRecord candidate,
+            int sqlCountDelta,
+            double sqlCountReductionPct,
+            double sqlTimeDeltaMs,
+            double durationDeltaMs,
+            boolean nPlusOneResolved
+    ) {
+        this(
+                baseline,
+                candidate,
+                sqlCountDelta,
+                sqlCountReductionPct,
+                sqlTimeDeltaMs,
+                durationDeltaMs,
+                nPlusOneResolved,
+                false
+        );
+    }
 }
