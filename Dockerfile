@@ -21,7 +21,7 @@ RUN set -eux; \
     test "$(echo "${JAR}" | wc -l)" -eq 1; \
     java -Djarmode=tools -jar "${JAR}" extract --layers --launcher --destination extracted
 
-FROM eclipse-temurin:21-jre-noble
+FROM eclipse-temurin:25-jre-noble
 RUN set -eux; \
     if ! command -v curl >/dev/null 2>&1; then \
         apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*; \
