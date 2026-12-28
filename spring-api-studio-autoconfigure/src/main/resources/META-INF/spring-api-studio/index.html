@@ -59,6 +59,14 @@
           </div>
         </div>
 
+        <button class="icon-btn" id="btn-help-guide" type="button" title="Guide &amp; keyboard shortcuts (?)" aria-label="Guide and keyboard shortcuts">
+          <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <circle cx="10" cy="10" r="7.5"/>
+            <path d="M7.9 7.8a2.2 2.2 0 1 1 3.5 1.8c-.7.5-1.4 1-1.4 2" stroke-linecap="round"/>
+            <circle cx="10" cy="14.3" r="0.8" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>
+
         <button class="icon-btn" id="btn-theme-toggle" type="button" title="Toggle Dark/Light Theme" aria-label="Toggle theme">
           <svg id="theme-icon-sun" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <circle cx="10" cy="10" r="3.5"/>
@@ -84,7 +92,10 @@
         <!-- Routes Panel -->
         <div class="sidebar-pane" id="stab-routes" role="tabpanel" aria-labelledby="tab-stab-routes">
           <div class="sidebar-filter">
-            <input id="endpoint-filter" type="text" placeholder="Filter routes..." autocomplete="off" aria-label="Filter routes" />
+            <div class="filter-input-wrap">
+              <input id="endpoint-filter" type="text" placeholder="Filter routes... (/)" autocomplete="off" aria-label="Filter routes" />
+              <button class="filter-clear-btn" id="btn-clear-filter" type="button" aria-label="Clear route filter" title="Clear filter" hidden>&times;</button>
+            </div>
           </div>
           <div class="sidebar-scroll" id="endpoint-tree">
             <div class="empty-muted">Discovering routes...</div>
@@ -147,10 +158,11 @@
             </select>
             <input id="req-path" class="path-input" type="text" value="/" placeholder="/api/resource or {{baseUrl}}/api/resource" spellcheck="false" aria-label="Request Path" />
             <button id="btn-send" class="send-btn" type="button">
-              <svg viewBox="0 0 20 20" width="14" height="14" fill="currentColor" aria-hidden="true">
+              <svg class="send-ico" viewBox="0 0 20 20" width="14" height="14" fill="currentColor" aria-hidden="true">
                 <path d="M3.2 4.2a.8.8 0 0 1 1.1-.7l12.5 5.8a.8.8 0 0 1 0 1.4L4.3 16.5a.8.8 0 0 1-1.1-.7l1.3-4.9L10.8 10 4.5 9.1 3.2 4.2Z"/>
               </svg>
-              <span>Send</span>
+              <span class="send-spinner" aria-hidden="true"></span>
+              <span id="btn-send-label">Send</span>
             </button>
           </div>
 
@@ -233,7 +245,34 @@
               </div>
             </div>
             <div class="response-split">
-              <pre class="json-viewer" id="res-body"><span class="tok-comment">// Press Send (or Ctrl/Cmd+Enter) or launch a guided scenario from the Labs tab.</span></pre>
+              <div class="json-viewer response-empty" id="res-body"><div class="qs-wrap">
+                <div class="qs-head">
+                  <span class="qs-title">Quick Start</span>
+                  <span class="qs-sub">Press <kbd>Ctrl+Enter</kbd> to send or <kbd>?</kbd> for full guide &amp; shortcuts.</span>
+                </div>
+                <div class="quick-start-grid">
+                  <button class="qs-card" type="button" data-qs-action="send">
+                    <span class="qs-card-kicker">01 · Request</span>
+                    <strong>Send current request</strong>
+                    <span>Execute the active route and inspect JSON, headers &amp; assertions.</span>
+                  </button>
+                  <button class="qs-card" type="button" data-qs-action="labs">
+                    <span class="qs-card-kicker">02 · SQL Profiler</span>
+                    <strong>Launch N+1 &amp; Slow SQL labs</strong>
+                    <span>Spot N+1 (7 SQL → 1 SQL), duplicates, Java origin &amp; EXPLAIN plans.</span>
+                  </button>
+                  <button class="qs-card" type="button" data-qs-action="jwt">
+                    <span class="qs-card-kicker">03 · Auth &amp; RBAC</span>
+                    <strong>Inspect auto-captured JWT</strong>
+                    <span>Login once to decode claims, track expiry &amp; switch USER ↔ ADMIN.</span>
+                  </button>
+                  <button class="qs-card" type="button" data-qs-action="compare">
+                    <span class="qs-card-kicker">04 · Benchmark</span>
+                    <strong>Compare two SQL traces</strong>
+                    <span>Measure query &amp; latency savings side by side (Baseline vs Candidate).</span>
+                  </button>
+                </div>
+              </div></div>
               <details class="headers-collapse">
                 <summary>Response Headers</summary>
                 <div class="res-headers-grid" id="res-headers"></div>
@@ -433,6 +472,42 @@
         <span><kbd>↑↓</kbd> navigate</span>
         <span><kbd>Enter</kbd> select</span>
         <span><kbd>Esc</kbd> close</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick Guide & Keyboard Shortcuts Modal -->
+  <div class="cmd-backdrop help-backdrop" id="help-backdrop" hidden>
+    <div class="cmd-dialog help-dialog" role="dialog" aria-modal="true" aria-label="Quick guide and keyboard shortcuts">
+      <div class="help-head">
+        <div>
+          <div class="help-title">Spring API Studio — Quick Guide</div>
+          <div class="tiny-muted">Keyboard-first API console, Auto-JWT inspector &amp; real-time SQL/N+1 profiler.</div>
+        </div>
+        <button class="tiny-btn" id="btn-close-help" type="button" aria-label="Close guide">Close</button>
+      </div>
+      <div class="help-body">
+        <div class="help-grid">
+          <div class="help-card"><strong>Routes</strong><span>Auto-discovered Spring MVC &amp; OpenAPI 3 endpoints grouped by tag. Lock icon = JWT required; red dot = N+1 detected.</span></div>
+          <div class="help-card"><strong>Labs (Run All)</strong><span>7 guided scenarios covering N+1, RBAC JWT, Slow SQL, Validation, Pagination, CRUD Batch &amp; EXPLAIN.</span></div>
+          <div class="help-card"><strong>SQL &amp; N+1 Profiler</strong><span>Captures every JDBC query, bound params, Java origin line, duplicates, OSIV, slow SQL &amp; EXPLAIN plan.</span></div>
+          <div class="help-card"><strong>JWT Inspector</strong><span>Auto-captures access &amp; refresh tokens from login responses, decodes claims &amp; ticks live expiry.</span></div>
+          <div class="help-card"><strong>Compare</strong><span>Set a Baseline trace, run an optimized route, then compare SQL count &amp; latency deltas side by side.</span></div>
+          <div class="help-card"><strong>Snippets &amp; Traces</strong><span>Generates ready-to-run cURL / HTTPie / Fetch / Axios code and lists recent in-memory server traces.</span></div>
+        </div>
+        <div class="help-shortcuts">
+          <div class="help-section-title">Keyboard Shortcuts</div>
+          <div class="shortcut-grid">
+            <div><kbd>Ctrl/⌘</kbd>+<kbd>K</kbd></div><div>Open Command Palette</div>
+            <div><kbd>Ctrl/⌘</kbd>+<kbd>Enter</kbd></div><div>Send active request</div>
+            <div><kbd>/</kbd></div><div>Focus route filter</div>
+            <div><kbd>?</kbd></div><div>Open this Quick Guide</div>
+            <div><kbd>Alt</kbd>+<kbd>1–6</kbd></div><div>Switch Inspector tabs</div>
+            <div><kbd>←</kbd> <kbd>→</kbd></div><div>Navigate active tab bar</div>
+            <div><kbd>Esc</kbd></div><div>Close dialog / cancel request</div>
+            <div><kbd>Double-click</kbd></div><div>Reset Composer split height</div>
+          </div>
+        </div>
       </div>
     </div>
   </div>

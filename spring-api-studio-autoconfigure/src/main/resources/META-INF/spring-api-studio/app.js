@@ -34,6 +34,8 @@
   const STORAGE_ACTIVE_SESSION = "spring_api_studio_active_session_v3";
   const STORAGE_HISTORY = "spring_api_studio_history_v3";
   const STORAGE_VARS = "spring_api_studio_vars_v3";
+  const STORAGE_SPLIT_H = "spring_api_studio_split_h_v1";
+  const DEFAULT_SPLIT_H = 228;
   const MAX_HISTORY = 40;
   const MAX_HIGHLIGHT_CHARS = 200_000;
 
@@ -85,12 +87,21 @@
     cmdItems: [],
     cmdIndex: 0,
     cmdReturnFocus: null,
+    helpReturnFocus: null,
     expTimer: null,
     inFlight: false,
     activeAbortController: null
   };
 
   const $ = (id) => document.getElementById(id);
+
+  function debounce(fn, waitMs) {
+    let timer = null;
+    return (...args) => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => { timer = null; fn(...args); }, waitMs);
+    };
+  }
 
   function escHtml(value) {
     return String(value ?? "")
@@ -329,17 +340,27 @@
   }
 
   function updateBodyBadge() {
-    const raw = ($("req-body").value || "").trim();
+    const editor = $("req-body");
+    const raw = (editor.value || "").trim();
     const badge = $("body-badge");
     if (!raw) {
       badge.textContent = "EMPTY";
+      badge.classList.remove("invalid");
+      badge.removeAttribute("title");
+      editor.classList.remove("invalid");
       return;
     }
     try {
       JSON.parse(applyVars(raw));
       badge.textContent = "JSON";
-    } catch (_) {
+      badge.classList.remove("invalid");
+      badge.removeAttribute("title");
+      editor.classList.remove("invalid");
+    } catch (err) {
       badge.textContent = "TEXT";
+      badge.classList.add("invalid");
+      badge.title = `Not valid JSON: ${err.message}`;
+      editor.classList.add("invalid");
     }
   }
 
@@ -1062,19 +1083,16 @@
   }
 
   function renderEndpointTree() {
-    const query = ($("endpoint-filter").value || "").trim().toLowerCase();
     const container = $("endpoint-tree");
     const groups = new Map();
 
     for (const ep of state.endpoints) {
-      const hay = `${ep.method} ${ep.path} ${ep.tag} ${ep.summary}`.toLowerCase();
-      if (query && !hay.includes(query)) continue;
       if (!groups.has(ep.tag)) groups.set(ep.tag, []);
       groups.get(ep.tag).push(ep);
     }
 
     if (groups.size === 0) {
-      container.innerHTML = `<div class="empty-muted">No matching routes.</div>`;
+      container.innerHTML = `<div class="empty-muted">No routes discovered.</div>`;
       return;
     }
 
@@ -1089,8 +1107,9 @@
           ? `<span class="lock-ico" title="Bearer JWT required" aria-label="Auth required"><svg viewBox="0 0 16 16" width="11" height="11" fill="currentColor" aria-hidden="true"><path d="M5 7V5a3 3 0 1 1 6 0v2h1a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h1Zm1.5 0h3V5a1.5 1.5 0 0 0-3 0v2Z"/></svg></span>`
           : "";
         const n1Dot = hasN1 ? `<span class="n1-dot" title="N+1 detected on last run" aria-label="N+1 detected"></span>` : "";
+        const hay = `${ep.method} ${ep.path} ${ep.tag} ${ep.summary || ""}`.toLowerCase();
         html += `
-          <button class="ep-item${selected}" type="button" data-ep-id="${escHtml(ep.id)}">
+          <button class="ep-item${selected}" type="button" data-ep-id="${escHtml(ep.id)}" data-ep-search="${escHtml(hay)}">
             <span class="method-badge m-${escHtml(ep.method)}">${escHtml(ep.method)}</span>
             <span class="ep-path-col">
               <span class="ep-path">${escHtml(ep.path)}</span>
@@ -1101,7 +1120,32 @@
       }
       html += `</div>`;
     }
+    html += `<div class="empty-muted" id="endpoint-no-match" hidden>No matching routes.</div>`;
     container.innerHTML = html;
+    filterEndpointTreeInPlace();
+  }
+
+  function filterEndpointTreeInPlace() {
+    const input = $("endpoint-filter");
+    const query = (input.value || "").trim().toLowerCase();
+    const clearBtn = $("btn-clear-filter");
+    if (clearBtn) clearBtn.hidden = !query;
+
+    const container = $("endpoint-tree");
+    let totalVisible = 0;
+    container.querySelectorAll(".tag-group").forEach((grp) => {
+      let groupVisible = 0;
+      grp.querySelectorAll(".ep-item").forEach((btn) => {
+        const hay = btn.getAttribute("data-ep-search") || "";
+        const match = !query || hay.includes(query);
+        btn.hidden = !match;
+        if (match) groupVisible++;
+      });
+      grp.hidden = groupVisible === 0;
+      totalVisible += groupVisible;
+    });
+    const noMatch = $("endpoint-no-match");
+    if (noMatch) noMatch.hidden = totalVisible > 0;
   }
 
   function syncSelectedEndpointClass() {
@@ -1317,7 +1361,10 @@
     fetchOpts.signal = controller.signal;
 
     const btn = $("btn-send");
+    const btnLabel = $("btn-send-label");
     btn.disabled = true;
+    btn.classList.add("loading");
+    if (btnLabel) btnLabel.textContent = "Sending";
     state.inFlight = true;
     const started = performance.now();
 
@@ -1386,6 +1433,7 @@
         $("res-status-badge").className = "http-badge s5xx";
         $("res-latency").textContent = elapsed.toFixed(1);
         $("res-size").textContent = "0 B";
+        $("res-body").classList.remove("response-empty");
         $("res-body").innerHTML = `<span class="tok-comment">// Network error: ${escHtml(err.message)}</span>`;
         $("assert-strip").innerHTML = `<span class="assert-pill fail">✗ Network Error</span>`;
         if (activeLab && activeLab.scId !== null && Number.isInteger(activeLab.idx)) {
@@ -1395,12 +1443,16 @@
           renderLabs();
         }
         if (!silentToast) showToast(`Request failed: ${err.message}`, "warn");
+      } else if (!silentToast) {
+        showToast("Request canceled", "warn");
       }
       return { ok: false, status: 0, latencyMs: elapsed, trace: null, bodyText: "", parsedJson: null, passed: false, aborted };
     } finally {
       state.inFlight = false;
       state.activeAbortController = null;
       btn.disabled = false;
+      btn.classList.remove("loading");
+      if (btnLabel) btnLabel.textContent = "Send";
       renderSnippetsIfActive();
     }
   }
@@ -1546,15 +1598,17 @@
     chip.textContent = String(status);
     chip.className = "tab-chip " + (status < 300 ? "ok" : status < 400 ? "" : status < 500 ? "warn" : "err");
 
+    const resBody = $("res-body");
+    resBody.classList.remove("response-empty");
     if (!bodyText) {
-      $("res-body").innerHTML = `<span class="tok-comment">// (Empty response body — ${escHtml(status)})</span>`;
+      resBody.innerHTML = `<span class="tok-comment">// (Empty response body — ${escHtml(status)})</span>`;
     } else if (bodyText.length > MAX_HIGHLIGHT_CHARS) {
-      $("res-body").textContent = bodyText;
+      resBody.textContent = bodyText;
     } else {
       try {
-        $("res-body").innerHTML = highlightJson(JSON.parse(bodyText));
+        resBody.innerHTML = highlightJson(JSON.parse(bodyText));
       } catch (_) {
-        $("res-body").textContent = bodyText;
+        resBody.textContent = bodyText;
       }
     }
 
@@ -2226,9 +2280,27 @@
     }
   }
 
+  function openHelpModal() {
+    if (!$("cmd-backdrop").hidden) closeCmdPalette();
+    state.helpReturnFocus = document.activeElement;
+    $("help-backdrop").hidden = false;
+    $("btn-close-help").focus();
+  }
+
+  function closeHelpModal() {
+    if ($("help-backdrop").hidden) return;
+    $("help-backdrop").hidden = true;
+    const target = state.helpReturnFocus;
+    state.helpReturnFocus = null;
+    if (target && typeof target.focus === "function" && document.contains(target)) {
+      target.focus();
+    }
+  }
+
   function renderCmdList() {
     const q = ($("cmd-input").value || "").trim().toLowerCase();
     const actions = [
+      { kind: "action", label: "Quick Guide & Keyboard Shortcuts", sub: "Help (?)", run: () => openHelpModal() },
       { kind: "action", label: "Open Guided Practice Labs", sub: "Sidebar", run: () => switchSidebarTab("labs") },
       { kind: "action", label: "Open SQL & N+1 Profiler", sub: "Inspector", run: () => switchInspectorTab("sql") },
       { kind: "action", label: "Compare Traces (Before vs After)", sub: "Inspector", run: () => switchInspectorTab("compare") },
@@ -2275,36 +2347,68 @@
     const mainPane = $("main-pane");
     if (!handle || !mainPane) return;
 
-    const setHeight = (px) => {
+    const clampHeight = (px, maxAvailable) => {
       const minH = 150;
-      const maxH = Math.max(minH + 40, mainPane.clientHeight - 180);
-      const clamped = Math.max(minH, Math.min(px, maxH));
-      mainPane.style.setProperty("--composer-height", `${Math.round(clamped)}px`);
+      const maxH = Math.max(minH + 40, maxAvailable - 180);
+      return Math.round(Math.max(minH, Math.min(px, maxH)));
     };
 
+    const applyHeight = (px, persist = false) => {
+      mainPane.style.setProperty("--composer-height", `${px}px`);
+      if (persist) {
+        try { localStorage.setItem(STORAGE_SPLIT_H, String(px)); } catch (_) {}
+      }
+    };
+
+    try {
+      const saved = parseInt(localStorage.getItem(STORAGE_SPLIT_H) || "", 10);
+      if (Number.isFinite(saved) && saved >= 150) applyHeight(saved, false);
+    } catch (_) {}
+
     let dragging = false;
+    let dragTop = 0;
+    let dragMaxAvail = 0;
+    let pendingH = null;
+    let rafId = null;
+
+    const flush = () => {
+      rafId = null;
+      if (pendingH !== null) applyHeight(pendingH, false);
+    };
+
     handle.addEventListener("pointerdown", (e) => {
       dragging = true;
+      const rect = mainPane.getBoundingClientRect();
+      dragTop = rect.top;
+      dragMaxAvail = mainPane.clientHeight;
+      pendingH = null;
       handle.setPointerCapture(e.pointerId);
       handle.classList.add("dragging");
       e.preventDefault();
     });
     handle.addEventListener("pointermove", (e) => {
       if (!dragging) return;
-      const rect = mainPane.getBoundingClientRect();
-      setHeight(e.clientY - rect.top);
+      pendingH = clampHeight(e.clientY - dragTop, dragMaxAvail);
+      if (rafId === null) rafId = requestAnimationFrame(flush);
     });
     const endDrag = () => {
       if (!dragging) return;
       dragging = false;
+      if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+      if (pendingH !== null) applyHeight(pendingH, true);
+      pendingH = null;
       handle.classList.remove("dragging");
     };
     handle.addEventListener("pointerup", endDrag);
     handle.addEventListener("pointercancel", endDrag);
+    handle.addEventListener("dblclick", () => {
+      applyHeight(clampHeight(DEFAULT_SPLIT_H, mainPane.clientHeight), true);
+      showToast("Split height reset");
+    });
     handle.addEventListener("keydown", (e) => {
-      const cur = parseInt(getComputedStyle(mainPane).getPropertyValue("--composer-height"), 10) || 228;
-      if (e.key === "ArrowDown") { e.preventDefault(); setHeight(cur + 24); }
-      else if (e.key === "ArrowUp") { e.preventDefault(); setHeight(cur - 24); }
+      const cur = parseInt(getComputedStyle(mainPane).getPropertyValue("--composer-height"), 10) || DEFAULT_SPLIT_H;
+      if (e.key === "ArrowDown") { e.preventDefault(); applyHeight(clampHeight(cur + 24, mainPane.clientHeight), true); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); applyHeight(clampHeight(cur - 24, mainPane.clientHeight), true); }
     });
   }
 
@@ -2319,10 +2423,36 @@
 
   function bindEvents() {
     $("btn-theme-toggle").addEventListener("click", toggleTheme);
+    $("btn-help-guide").addEventListener("click", openHelpModal);
+    $("btn-close-help").addEventListener("click", closeHelpModal);
+    $("help-backdrop").addEventListener("click", (e) => {
+      if (e.target === $("help-backdrop")) closeHelpModal();
+    });
+    $("help-backdrop").addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); closeHelpModal(); }
+      else if (e.key === "Tab") {
+        e.preventDefault();
+        $("btn-close-help").focus();
+      }
+    });
     $("btn-sql-pill").addEventListener("click", () => switchInspectorTab("sql"));
     $("btn-cmd-palette").addEventListener("click", openCmdPalette);
     $("btn-reload-endpoints").addEventListener("click", () => { loadEndpoints(true); loadScenarios(); });
-    $("endpoint-filter").addEventListener("input", renderEndpointTree);
+    $("endpoint-filter").addEventListener("input", filterEndpointTreeInPlace);
+    $("btn-clear-filter").addEventListener("click", () => {
+      $("endpoint-filter").value = "";
+      filterEndpointTreeInPlace();
+      $("endpoint-filter").focus();
+    });
+    $("res-body").addEventListener("click", (e) => {
+      const card = e.target.closest("[data-qs-action]");
+      if (!card) return;
+      const action = card.getAttribute("data-qs-action");
+      if (action === "send") sendRequest();
+      else if (action === "labs") switchSidebarTab("labs");
+      else if (action === "jwt") switchInspectorTab("jwt");
+      else if (action === "compare") switchInspectorTab("compare");
+    });
 
     // Delegated sidebar events
     $("endpoint-tree").addEventListener("click", (e) => {
@@ -2419,8 +2549,9 @@
     $("btn-send").addEventListener("click", () => sendRequest());
     $("req-method").addEventListener("change", renderSnippetsIfActive);
     $("req-path").addEventListener("input", renderSnippetsIfActive);
+    const debouncedBodyCheck = debounce(updateBodyBadge, 80);
     $("req-body").addEventListener("input", () => {
-      updateBodyBadge();
+      debouncedBodyCheck();
       renderSnippetsIfActive();
     });
     $("toggle-auth").addEventListener("change", renderSnippetsIfActive);
@@ -2571,6 +2702,8 @@
       switchInspectorTab("compare");
     });
     $("btn-run-compare").addEventListener("click", runCompare);
+    $("compare-baseline").addEventListener("change", runCompare);
+    $("compare-candidate").addEventListener("change", runCompare);
     $("btn-copy-trace-json").addEventListener("click", () => {
       if (state.currentTrace) copyText(JSON.stringify(state.currentTrace, null, 2), "Trace JSON");
     });
@@ -2584,7 +2717,11 @@
       clearActiveSession("—");
       showToast("All JWT sessions cleared");
     });
-    $("jwt-raw-input").addEventListener("input", (e) => setJwtToken(e.target.value, "Manual", null, true));
+    const debouncedJwtInput = debounce((val) => setJwtToken(val, "Manual", null, true), 120);
+    $("jwt-raw-input").addEventListener("input", (e) => debouncedJwtInput(e.target.value));
+    $("jwt-raw-input").addEventListener("paste", () => {
+      requestAnimationFrame(() => setJwtToken($("jwt-raw-input").value, "Manual", null, true));
+    });
 
     $("btn-clear-history").addEventListener("click", () => {
       state.history = [];
@@ -2617,10 +2754,11 @@
       closeCmdPalette();
       if (item) item.run();
     });
-    $("cmd-input").addEventListener("input", () => {
+    const debouncedCmdRender = debounce(() => {
       state.cmdIndex = 0;
       renderCmdList();
-    });
+    }, 60);
+    $("cmd-input").addEventListener("input", debouncedCmdRender);
     $("cmd-backdrop").addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -2656,7 +2794,24 @@
       }
     });
 
+    const inspectorTabs = ["response", "sql", "jwt", "compare", "snippets", "traces"];
+    document.querySelectorAll('[role="tablist"]').forEach((list) => {
+      list.addEventListener("keydown", (e) => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        const tabs = Array.from(list.querySelectorAll('[role="tab"]'));
+        const idx = tabs.indexOf(document.activeElement);
+        if (idx < 0 || tabs.length === 0) return;
+        e.preventDefault();
+        const next = tabs[(idx + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length];
+        next.click();
+        next.focus();
+      });
+    });
+
     document.addEventListener("keydown", (e) => {
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+      const typing = tag === "input" || tag === "textarea" || tag === "select" || (e.target && e.target.isContentEditable);
+
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         if ($("cmd-backdrop").hidden) openCmdPalette();
@@ -2664,9 +2819,22 @@
       } else if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
         e.preventDefault();
         sendRequest();
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.key >= "1" && e.key <= "6") {
+        e.preventDefault();
+        switchInspectorTab(inspectorTabs[Number(e.key) - 1]);
+      } else if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && e.key === "/") {
+        e.preventDefault();
+        switchSidebarTab("routes");
+        $("endpoint-filter").focus();
+      } else if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && e.key === "?") {
+        e.preventDefault();
+        if ($("help-backdrop").hidden) openHelpModal();
+        else closeHelpModal();
       } else if (e.key === "Escape") {
-        if (!$("cmd-backdrop").hidden) closeCmdPalette();
-        setAuthPopoverOpen(false);
+        if (!$("help-backdrop").hidden) closeHelpModal();
+        else if (!$("cmd-backdrop").hidden) closeCmdPalette();
+        else if (!$("auth-popover").hidden) setAuthPopoverOpen(false);
+        else if (state.inFlight && state.activeAbortController) state.activeAbortController.abort();
       }
     });
 
