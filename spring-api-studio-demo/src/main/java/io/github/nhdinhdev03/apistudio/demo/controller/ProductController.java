@@ -91,7 +91,7 @@ public class ProductController {
                 result.getSize(),
                 result.getTotalElements(),
                 result.getTotalPages(),
-                sortField + "," + dir.name().toLowerCase()
+                sortField + "," + dir.name().toLowerCase(java.util.Locale.ROOT)
         );
     }
 
@@ -111,7 +111,7 @@ public class ProductController {
             throw new IllegalStateException("Product SKU '" + request.sku() + "' already exists.");
         }
         Product saved = productRepository.save(new Product(
-                request.sku().trim().toUpperCase(),
+                request.sku().trim().toUpperCase(java.util.Locale.ROOT),
                 request.name().trim(),
                 request.category().trim(),
                 request.price(),

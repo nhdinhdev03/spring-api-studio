@@ -1,6 +1,8 @@
 package io.github.nhdinhdev03.apistudio.demo.security;
 
+import io.github.nhdinhdev03.apistudio.autoconfigure.ApiStudioProperties;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -15,10 +17,14 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
+import java.nio.charset.StandardCharsets;
+
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
 public class DemoSecurityConfig {
+
+    private static final String PROBLEM_JSON_UTF8 = MediaType.APPLICATION_PROBLEM_JSON_VALUE + ";charset=UTF-8";
 
     @Bean
     PasswordEncoder passwordEncoder() {
@@ -29,15 +35,22 @@ public class DemoSecurityConfig {
     SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             DemoJwtService jwtService,
-            DemoAuthService authService
+            DemoAuthService authService,
+            ObjectProvider<ApiStudioProperties> studioPropertiesProvider
     ) throws Exception {
+        ApiStudioProperties studioProperties = studioPropertiesProvider.getIfAvailable();
+        String studioPath = studioProperties != null
+                ? studioProperties.normalizedPath()
+                : ApiStudioProperties.DEFAULT_PATH;
+
         return http
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((req, res, authEx) -> {
                             res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                            res.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+                            res.setCharacterEncoding(StandardCharsets.UTF_8.name());
+                            res.setContentType(PROBLEM_JSON_UTF8);
                             res.getWriter().write(
                                     "{\"type\":\"https://spring-api-studio.dev/errors/unauthorized\","
                                             + "\"title\":\"Unauthorized\","
@@ -47,7 +60,8 @@ public class DemoSecurityConfig {
                         })
                         .accessDeniedHandler((req, res, deniedEx) -> {
                             res.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                            res.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+                            res.setCharacterEncoding(StandardCharsets.UTF_8.name());
+                            res.setContentType(PROBLEM_JSON_UTF8);
                             res.getWriter().write(
                                     "{\"type\":\"https://spring-api-studio.dev/errors/forbidden\","
                                             + "\"title\":\"Forbidden\","
@@ -59,16 +73,15 @@ public class DemoSecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
                                 "/",
-                                "/api-studio",
-                                "/api-studio/**",
+                                "/error",
+                                studioPath,
+                                studioPath + "/**",
                                 "/v3/api-docs",
                                 "/v3/api-docs/**",
                                 "/api/auth/**"
                         ).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/products", "/api/products/**").permitAll()
-                        .requestMatchers("/api/users/**", "/api/orders/**", "/api/admin/**", "/api/reports/**").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/products/**").authenticated()
-                        .anyRequest().permitAll()
+                        .anyRequest().authenticated()
                 )
                 .addFilterBefore(new DemoJwtAuthFilter(jwtService, authService), UsernamePasswordAuthenticationFilter.class)
                 .build();

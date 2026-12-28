@@ -10,10 +10,14 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import javax.sql.DataSource;
 import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Locale;
 
 @Configuration
 public class DemoDataSeeder {
@@ -32,6 +36,19 @@ public class DemoDataSeeder {
         }
     }
 
+    private static boolean isH2(JdbcTemplate jdbcTemplate) {
+        DataSource dataSource = jdbcTemplate.getDataSource();
+        if (dataSource == null) {
+            return false;
+        }
+        try (Connection conn = dataSource.getConnection()) {
+            String product = conn.getMetaData().getDatabaseProductName();
+            return product != null && product.toUpperCase(Locale.ROOT).contains("H2");
+        } catch (SQLException e) {
+            return false;
+        }
+    }
+
     @Bean
     CommandLineRunner seedDemoData(
             ProductRepository productRepo,
@@ -39,13 +56,11 @@ public class DemoDataSeeder {
             JdbcTemplate jdbcTemplate
     ) {
         return args -> {
-            try {
+            if (isH2(jdbcTemplate)) {
                 jdbcTemplate.execute(
                         "CREATE ALIAS IF NOT EXISTS STUDIO_SLEEP FOR '"
                                 + DemoDataSeeder.class.getName() + ".studioSleep'"
                 );
-            } catch (Exception ignored) {
-                // Non-H2 databases ignore alias creation
             }
 
             if (productRepo.count() == 0) {

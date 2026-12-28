@@ -29,19 +29,17 @@ public class DemoJwtAuthFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain
     ) throws ServletException, IOException {
-        String header = request.getHeader("Authorization");
-        if (header != null && header.startsWith("Bearer ")) {
-            String token = header.substring(7).trim();
-            jwtService.verifyAndParse(token).ifPresent(claims -> {
-                String jti = claims.get("jti") == null ? null : String.valueOf(claims.get("jti"));
-                if (!authService.isAccessJtiRevoked(jti)) {
-                    String subject = String.valueOf(claims.getOrDefault("sub", "user"));
-                    List<SimpleGrantedAuthority> authorities = extractAuthorities(claims.get("roles"));
-                    var auth = new UsernamePasswordAuthenticationToken(subject, claims, authorities);
-                    SecurityContextHolder.getContext().setAuthentication(auth);
-                }
-            });
-        }
+        DemoAuthService.extractBearerToken(request.getHeader("Authorization"))
+                .flatMap(jwtService::verifyAndParse)
+                .ifPresent(claims -> {
+                    String jti = claims.get("jti") == null ? null : String.valueOf(claims.get("jti"));
+                    if (!authService.isAccessJtiRevoked(jti)) {
+                        String subject = String.valueOf(claims.getOrDefault("sub", "user"));
+                        List<SimpleGrantedAuthority> authorities = extractAuthorities(claims.get("roles"));
+                        var auth = new UsernamePasswordAuthenticationToken(subject, claims, authorities);
+                        SecurityContextHolder.getContext().setAuthentication(auth);
+                    }
+                });
         filterChain.doFilter(request, response);
     }
 

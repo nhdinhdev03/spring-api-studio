@@ -15,7 +15,7 @@ public class OpenApiConfig {
         return new OpenAPI()
                 .info(new Info()
                         .title("Spring API Studio — Demo API")
-                        .version("0.1.0")
+                        .version("0.3.0")
                         .description("Sample commerce API showcasing JWT auto-capture and live N+1 SQL detection."))
                 .components(new Components()
                         .addSecuritySchemes("bearerAuth", new SecurityScheme()

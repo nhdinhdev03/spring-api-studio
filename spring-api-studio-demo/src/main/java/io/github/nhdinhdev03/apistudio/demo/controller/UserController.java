@@ -27,7 +27,7 @@ public class UserController {
 
         Map<String, Object> profile = new LinkedHashMap<>();
         profile.put("email", authentication.getName());
-        profile.put("name", claims.getOrDefault("name", "Alex Rivera"));
+        profile.put("name", claims.getOrDefault("name", authentication.getName()));
         profile.put("roles", claims.getOrDefault("roles", authentication.getAuthorities()));
         profile.put("issuer", claims.getOrDefault("iss", "spring-api-studio-demo"));
         profile.put("authenticated", true);

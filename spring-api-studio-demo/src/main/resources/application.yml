@@ -15,6 +15,10 @@ spring:
     properties:
       hibernate:
         format_sql: false
+        jdbc:
+          batch_size: 25
+        order_inserts: true
+        order_updates: true
   api-studio:
     enabled: true
     path: /api-studio
@@ -28,6 +32,8 @@ spring:
       max-traces: 200
       capture-parameters: true
       mask-sensitive-parameters: true
+      explain:
+        enabled: true
 
 server:
   port: ${PORT:8080}

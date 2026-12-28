@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
+import java.time.Instant;
 import java.util.Map;
 
 @RestController
@@ -96,11 +97,15 @@ public class AuthController {
             @RequestBody(required = false) LogoutRequest body
     ) {
         boolean accessRevoked = false;
-        if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            String token = authHeader.substring(7).trim();
-            var parsed = jwtService.verifyAndParse(token);
+        var tokenOpt = DemoAuthService.extractBearerToken(authHeader);
+        if (tokenOpt.isPresent()) {
+            var parsed = jwtService.verifyAndParse(tokenOpt.get());
             if (parsed.isPresent() && parsed.get().get("jti") != null) {
-                authService.revokeAccessJti(String.valueOf(parsed.get().get("jti")));
+                Map<String, Object> claims = parsed.get();
+                Instant expiresAt = claims.get("exp") instanceof Number expNum
+                        ? Instant.ofEpochSecond(expNum.longValue())
+                        : Instant.now().plusSeconds(jwtService.getTtlSeconds());
+                authService.revokeAccessJti(String.valueOf(claims.get("jti")), expiresAt);
                 accessRevoked = true;
             }
         }
@@ -116,7 +121,11 @@ public class AuthController {
     private AuthTokenResponse issuePair(DemoAuthService.DemoUser user) {
         String accessToken = jwtService.issueAccessToken(user.email(), user.name(), user.roles());
         String refreshToken = jwtService.issueRefreshToken(user.email());
-        authService.storeRefreshToken(refreshToken, user.email());
+        authService.storeRefreshToken(
+                refreshToken,
+                user.email(),
+                Instant.now().plusSeconds(jwtService.getRefreshTtlSeconds())
+        );
         return new AuthTokenResponse(
                 "Bearer",
                 accessToken,

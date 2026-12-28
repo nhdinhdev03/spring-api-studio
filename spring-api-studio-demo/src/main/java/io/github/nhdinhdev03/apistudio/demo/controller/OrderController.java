@@ -154,7 +154,7 @@ public class OrderController {
                 .map(i -> i.unitPrice().multiply(BigDecimal.valueOf(i.quantity())))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        String orderNumber = "ORD-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        String orderNumber = "ORD-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(java.util.Locale.ROOT);
         CustomerOrder order = new CustomerOrder(orderNumber, request.customerEmail(), "PENDING", total, Instant.now());
         for (CreateOrderItemRequest itemReq : request.items()) {
             order.addItem(new OrderItem(itemReq.sku(), itemReq.productName(), itemReq.quantity(), itemReq.unitPrice()));
@@ -172,7 +172,7 @@ public class OrderController {
     ) {
         CustomerOrder order = orderRepository.findByIdWithItems(id)
                 .orElseThrow(() -> new NoSuchElementException("Order #" + id + " was not found."));
-        String target = request.status().trim().toUpperCase();
+        String target = request.status().trim().toUpperCase(java.util.Locale.ROOT);
         Set<String> allowed = ALLOWED_TRANSITIONS.getOrDefault(order.getStatus(), Set.of());
         if (!allowed.contains(target)) {
             throw new IllegalStateException(

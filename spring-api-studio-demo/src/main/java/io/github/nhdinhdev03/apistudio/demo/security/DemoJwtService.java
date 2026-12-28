@@ -25,11 +25,17 @@ import java.util.UUID;
 public class DemoJwtService {
 
     private static final String HMAC_ALG = "HmacSHA256";
+    private static final String EXPECTED_ALG = "HS256";
+    private static final String EXPECTED_TYP = "JWT";
+    private static final String ISSUER = "spring-api-studio-demo";
+    private static final int REFRESH_TOKEN_BYTES = 32;
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final Base64.Encoder B64_ENC = Base64.getUrlEncoder().withoutPadding();
     private static final Base64.Decoder B64_DEC = Base64.getUrlDecoder();
 
     private final byte[] secret;
     private final long ttlSeconds;
+    private final long refreshTtlSeconds;
     private final ObjectMapper objectMapper;
 
     public DemoJwtService(
@@ -41,24 +47,25 @@ public class DemoJwtService {
             this.secret = configuredSecret.getBytes(StandardCharsets.UTF_8);
         } else {
             byte[] generated = new byte[32];
-            new SecureRandom().nextBytes(generated);
+            SECURE_RANDOM.nextBytes(generated);
             this.secret = generated;
         }
         this.ttlSeconds = Math.max(60L, ttlSeconds);
+        this.refreshTtlSeconds = Math.max(this.ttlSeconds * 24L, 86_400L);
         this.objectMapper = objectMapper;
     }
 
     public String issueAccessToken(String email, String name, List<String> roles) {
         Instant now = Instant.now();
         Map<String, Object> header = new LinkedHashMap<>();
-        header.put("alg", "HS256");
-        header.put("typ", "JWT");
+        header.put("alg", EXPECTED_ALG);
+        header.put("typ", EXPECTED_TYP);
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("sub", email);
         payload.put("name", name);
         payload.put("roles", roles);
-        payload.put("iss", "spring-api-studio-demo");
+        payload.put("iss", ISSUER);
         payload.put("jti", UUID.randomUUID().toString());
         payload.put("iat", now.getEpochSecond());
         payload.put("exp", now.plusSeconds(ttlSeconds).getEpochSecond());
@@ -75,19 +82,25 @@ public class DemoJwtService {
     }
 
     public String issueRefreshToken(String email) {
-        return "rt_" + UUID.randomUUID().toString().replace("-", "") + "_" + Math.abs(email.hashCode());
+        byte[] randomBytes = new byte[REFRESH_TOKEN_BYTES];
+        SECURE_RANDOM.nextBytes(randomBytes);
+        return "rt_" + B64_ENC.encodeToString(randomBytes);
     }
 
     public long getTtlSeconds() {
         return ttlSeconds;
     }
 
+    public long getRefreshTtlSeconds() {
+        return refreshTtlSeconds;
+    }
+
     public Optional<Map<String, Object>> verifyAndParse(String token) {
         if (token == null || token.isBlank()) {
             return Optional.empty();
         }
-        String[] parts = token.trim().split("\\.");
-        if (parts.length != 3) {
+        String[] parts = token.trim().split("\\.", -1);
+        if (parts.length != 3 || parts[0].isEmpty() || parts[1].isEmpty() || parts[2].isEmpty()) {
             return Optional.empty();
         }
         try {
@@ -97,15 +110,32 @@ public class DemoJwtService {
             if (!MessageDigest.isEqual(expectedSig, actualSig)) {
                 return Optional.empty();
             }
+
+            Map<String, Object> header = objectMapper.readValue(
+                    B64_DEC.decode(parts[0]),
+                    new TypeReference<>() {}
+            );
+            if (!EXPECTED_ALG.equals(header.get("alg"))) {
+                return Optional.empty();
+            }
+            if (header.containsKey("typ") && !EXPECTED_TYP.equals(header.get("typ"))) {
+                return Optional.empty();
+            }
+
             Map<String, Object> payload = objectMapper.readValue(
                     B64_DEC.decode(parts[1]),
                     new TypeReference<>() {}
             );
+            if (!ISSUER.equals(payload.get("iss"))) {
+                return Optional.empty();
+            }
             Object expObj = payload.get("exp");
-            if (expObj instanceof Number expNum) {
-                if (Instant.now().getEpochSecond() >= expNum.longValue()) {
-                    return Optional.empty();
-                }
+            if (!(expObj instanceof Integer || expObj instanceof Long)) {
+                return Optional.empty();
+            }
+            long expEpochSecond = ((Number) expObj).longValue();
+            if (Instant.now().getEpochSecond() >= expEpochSecond) {
+                return Optional.empty();
             }
             return Optional.of(payload);
         } catch (Exception e) {
