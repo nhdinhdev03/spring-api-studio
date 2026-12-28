@@ -71,10 +71,13 @@ public final class NPlusOneAnalyzer {
             enriched.add(new SqlQueryEvent(
                     event.index(),
                     event.sql(),
+                    event.renderedSql(),
+                    event.parameters(),
                     event.normalizedSql(),
                     event.operation(),
                     event.tableName(),
                     round2(event.durationMs()),
+                    event.batchSize(),
                     isSlow,
                     isSuspect
             ));

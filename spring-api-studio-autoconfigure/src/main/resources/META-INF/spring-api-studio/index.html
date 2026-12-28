@@ -9,6 +9,11 @@
 </head>
 <body>
   <div class="studio-shell">
+    <!-- Production Safety Warning Banner -->
+    <div class="prod-banner" id="prod-banner" hidden>
+      <strong>Production profile detected:</strong> Disable Spring API Studio in production with <code>spring.api-studio.enabled: false</code>.
+    </div>
+
     <!-- Topbar -->
     <header class="topbar">
       <div class="brand-cluster">
@@ -28,7 +33,7 @@
       </div>
 
       <div class="topbar-right">
-        <button class="cmd-trigger" id="btn-cmd-palette" type="button" title="Quick search endpoints (Cmd/Ctrl+K)">
+        <button class="cmd-trigger" id="btn-cmd-palette" type="button" title="Quick search endpoints &amp; labs (Cmd/Ctrl+K)">
           <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="9" cy="9" r="6"/><path d="M13.5 13.5L17.5 17.5" stroke-linecap="round"/>
           </svg>
@@ -36,12 +41,22 @@
           <kbd>⌘K</kbd>
         </button>
 
-        <button class="jwt-pill" id="btn-jwt-pill" type="button" title="Open JWT Inspector">
-          <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8">
-            <circle cx="7.5" cy="10" r="3.5"/><path d="M11 10h6.5M15 10v2.5M17.2 10v2" stroke-linecap="round"/>
-          </svg>
-          <span id="jwt-pill-text">No Token</span>
-        </button>
+        <div class="auth-switcher-wrap">
+          <button class="jwt-pill" id="btn-jwt-pill" type="button" title="Switch auth session or inspect JWT">
+            <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8">
+              <circle cx="7.5" cy="10" r="3.5"/><path d="M11 10h6.5M15 10v2.5M17.2 10v2" stroke-linecap="round"/>
+            </svg>
+            <span id="jwt-pill-text">No Token</span>
+          </button>
+          <div class="auth-popover" id="auth-popover" hidden>
+            <div class="pop-head">Saved JWT Sessions</div>
+            <div id="auth-session-list" class="pop-list"></div>
+            <div class="pop-foot">
+              <button class="tiny-btn" id="btn-pop-inspect" type="button">Inspect JWT</button>
+              <button class="tiny-btn danger" id="btn-pop-clear" type="button">Sign out</button>
+            </div>
+          </div>
+        </div>
 
         <button class="icon-btn" id="btn-theme-toggle" type="button" title="Toggle Dark/Light Theme" aria-label="Toggle theme">
           <svg id="theme-icon-sun" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -58,19 +73,44 @@
     <!-- Main Workspace -->
     <div class="workspace">
       <!-- Left Sidebar -->
-      <aside class="sidebar" aria-label="API Endpoints">
-        <div class="sidebar-head">
-          <div class="sidebar-title-row">
-            <span class="section-label">Endpoints</span>
-            <span class="count-badge" id="endpoint-count">0</span>
-          </div>
-          <div class="filter-box">
+      <aside class="sidebar" aria-label="API Navigation">
+        <div class="sidebar-tabs" role="tablist">
+          <button class="stab active" type="button" data-stab="routes">Routes <span class="count-badge" id="endpoint-count">0</span></button>
+          <button class="stab" type="button" data-stab="labs">Labs <span class="count-badge labs" id="labs-count">0</span></button>
+          <button class="stab" type="button" data-stab="history">History <span class="count-badge" id="history-count">0</span></button>
+        </div>
+
+        <!-- Routes Panel -->
+        <div class="sidebar-pane" id="stab-routes">
+          <div class="sidebar-filter">
             <input id="endpoint-filter" type="text" placeholder="Filter routes..." autocomplete="off" />
           </div>
+          <div class="sidebar-scroll" id="endpoint-tree">
+            <div class="empty-muted">Discovering routes...</div>
+          </div>
         </div>
-        <div class="endpoint-tree" id="endpoint-tree">
-          <div class="empty-muted">Discovering routes...</div>
+
+        <!-- Labs Panel -->
+        <div class="sidebar-pane" id="stab-labs" hidden>
+          <div class="labs-intro">
+            Guided hands-on scenarios — click any step to load or <strong>Run</strong> to execute immediately.
+          </div>
+          <div class="sidebar-scroll" id="labs-list">
+            <div class="empty-muted">No scenarios configured.</div>
+          </div>
         </div>
+
+        <!-- History Panel -->
+        <div class="sidebar-pane" id="stab-history" hidden>
+          <div class="history-toolbar">
+            <span class="tiny-muted">Saved in browser</span>
+            <button class="ghost-link danger" id="btn-clear-history" type="button">Clear</button>
+          </div>
+          <div class="sidebar-scroll" id="history-list">
+            <div class="empty-muted">No requests sent yet.</div>
+          </div>
+        </div>
+
         <div class="sidebar-foot">
           <span class="spec-source" id="spec-source-badge">Spring MVC</span>
           <button class="ghost-link" id="btn-reload-endpoints" type="button">Reload</button>
@@ -83,7 +123,7 @@
         <section class="composer-card" aria-label="Request Composer">
           <div class="composer-header">
             <div class="composer-meta">
-              <span class="endpoint-summary" id="composer-summary">Select an endpoint to inspect</span>
+              <span class="endpoint-summary" id="composer-summary">Select an endpoint or Lab step</span>
               <span class="endpoint-tag-pill" id="composer-tag" hidden></span>
             </div>
             <div class="composer-actions">
@@ -116,6 +156,7 @@
             <button class="subtab active" type="button" data-ctab="body">Body <span class="mini-tag" id="body-badge">JSON</span></button>
             <button class="subtab" type="button" data-ctab="params">Params <span class="mini-count" id="params-count">0</span></button>
             <button class="subtab" type="button" data-ctab="headers">Headers <span class="mini-count" id="headers-count">2</span></button>
+            <button class="subtab" type="button" data-ctab="vars">Vars <span class="mini-count" id="vars-count">1</span></button>
             <div class="subtab-spacer"></div>
             <button class="tiny-btn" id="btn-format-body" type="button">Format</button>
             <button class="tiny-btn" id="btn-reset-body" type="button">Reset</button>
@@ -132,6 +173,12 @@
           <div class="composer-panel" id="ctab-headers" hidden>
             <div id="headers-editor" class="kv-editor"></div>
             <button class="tiny-btn add-row-btn" id="btn-add-header" type="button">+ Add Header</button>
+          </div>
+
+          <div class="composer-panel" id="ctab-vars" hidden>
+            <div class="tiny-muted" style="margin-bottom:6px">Use <code>{{name}}</code> in path, params, headers, or JSON body.</div>
+            <div id="vars-editor" class="kv-editor"></div>
+            <button class="tiny-btn add-row-btn" id="btn-add-var" type="button">+ Add Variable</button>
           </div>
         </section>
 
@@ -150,8 +197,12 @@
               <span>JWT Inspector</span>
               <span class="tab-chip ok" id="tab-jwt-chip" hidden>Active</span>
             </button>
+            <button class="itab" type="button" data-itab="compare">
+              <span>Compare</span>
+              <span class="tab-chip" id="tab-compare-chip" hidden>Δ</span>
+            </button>
             <button class="itab" type="button" data-itab="snippets">
-              <span>Code Snippets</span>
+              <span>Snippets</span>
             </button>
             <button class="itab" type="button" data-itab="traces">
               <span>Live Traces</span>
@@ -171,11 +222,12 @@
                 </button>
               </div>
               <div class="metrics-right">
+                <div class="assert-strip" id="assert-strip"></div>
                 <button class="tiny-btn" id="btn-copy-response" type="button">Copy JSON</button>
               </div>
             </div>
             <div class="response-split">
-              <pre class="json-viewer" id="res-body"><span class="tok-comment">// Press Send (or Ctrl/Cmd+Enter) to execute the request and profile SQL queries in real time.</span></pre>
+              <pre class="json-viewer" id="res-body"><span class="tok-comment">// Press Send (or Ctrl/Cmd+Enter) or launch a guided scenario from the Labs tab.</span></pre>
               <details class="headers-collapse">
                 <summary>Response Headers</summary>
                 <div class="res-headers-grid" id="res-headers"></div>
@@ -204,8 +256,27 @@
               </div>
             </div>
 
+            <div class="sql-toolbar">
+              <div class="filter-chips">
+                <button class="fchip active" type="button" data-sql-filter="ALL">All</button>
+                <button class="fchip" type="button" data-sql-filter="SELECT">SELECT</button>
+                <button class="fchip" type="button" data-sql-filter="WRITE">Write</button>
+                <button class="fchip" type="button" data-sql-filter="N1">N+1</button>
+                <button class="fchip" type="button" data-sql-filter="SLOW">Slow</button>
+              </div>
+              <div class="inline-btns">
+                <label class="auth-toggle compact" title="Replace ? placeholders with bound JDBC parameter values">
+                  <input type="checkbox" id="toggle-inline-params" checked />
+                  <span>Inline Params</span>
+                </label>
+                <button class="tiny-btn" id="btn-mark-baseline" type="button">Set Baseline</button>
+                <button class="tiny-btn" id="btn-mark-candidate" type="button">Compare</button>
+                <button class="tiny-btn" id="btn-copy-trace-json" type="button">Export JSON</button>
+              </div>
+            </div>
+
             <div id="sql-banner" class="sql-banner neutral">
-              Run any endpoint to capture JDBC queries, execution timing, and automatic N+1 detection.
+              Run any endpoint to capture JDBC queries, bound parameters, execution timing, and N+1 detection.
             </div>
 
             <div id="sql-waterfall" class="sql-waterfall"></div>
@@ -231,6 +302,8 @@
                 <span class="kpi-val mono small" id="jwt-exp-countdown">—</span>
               </div>
             </div>
+
+            <div class="jwt-sessions-bar" id="jwt-sessions-bar" hidden></div>
 
             <div class="jwt-panes">
               <div class="jwt-box">
@@ -270,6 +343,25 @@
             </div>
           </div>
 
+          <!-- Compare Traces Tab -->
+          <div class="inspector-body" id="itab-compare" hidden>
+            <div class="compare-selectors">
+              <div class="compare-select-box">
+                <label class="kpi-label" for="compare-baseline">Baseline Trace (Before)</label>
+                <select id="compare-baseline" class="path-input small"></select>
+              </div>
+              <span class="compare-arrow">→</span>
+              <div class="compare-select-box">
+                <label class="kpi-label" for="compare-candidate">Candidate Trace (After)</label>
+                <select id="compare-candidate" class="path-input small"></select>
+              </div>
+              <button class="tiny-btn primary-mini" id="btn-run-compare" type="button">Compare</button>
+            </div>
+            <div id="compare-result" class="compare-result">
+              <div class="empty-muted">Execute two endpoints (for example <code>/api/orders/n-plus-one</code> and <code>/api/orders/optimized</code>) to benchmark SQL query savings side by side.</div>
+            </div>
+          </div>
+
           <!-- Code Snippets Tab -->
           <div class="inspector-body" id="itab-snippets" hidden>
             <div class="snippet-toolbar">
@@ -302,8 +394,8 @@
                     <th>Status</th>
                     <th>Latency</th>
                     <th>SQL</th>
-                    <th>N+1</th>
-                    <th>Action</th>
+                    <th>Health</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody id="traces-tbody">
@@ -320,7 +412,7 @@
   <!-- Command Palette -->
   <div class="cmd-backdrop" id="cmd-backdrop" hidden>
     <div class="cmd-dialog" role="dialog" aria-modal="true" aria-label="Quick command palette">
-      <input id="cmd-input" type="text" placeholder="Type an endpoint, method, or action (theme, jwt, sql)..." autocomplete="off" />
+      <input id="cmd-input" type="text" placeholder="Type an endpoint, lab scenario, or action (compare, jwt, theme)..." autocomplete="off" />
       <div id="cmd-list" class="cmd-list"></div>
       <div class="cmd-foot">
         <span><kbd>↑↓</kbd> navigate</span>

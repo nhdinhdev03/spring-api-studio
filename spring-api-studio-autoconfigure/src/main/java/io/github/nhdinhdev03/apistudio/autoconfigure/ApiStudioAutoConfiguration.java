@@ -2,6 +2,7 @@ package io.github.nhdinhdev03.apistudio.autoconfigure;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.nhdinhdev03.apistudio.introspect.StudioEndpointIntrospector;
+import io.github.nhdinhdev03.apistudio.model.StudioScenario;
 import io.github.nhdinhdev03.apistudio.profiler.StudioDataSourceProxyPostProcessor;
 import io.github.nhdinhdev03.apistudio.profiler.StudioTraceFilter;
 import io.github.nhdinhdev03.apistudio.profiler.StudioTraceStore;
@@ -22,6 +23,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import javax.sql.DataSource;
+import java.util.List;
 
 /**
  * Spring Boot auto-configuration for Spring API Studio.
@@ -76,11 +78,13 @@ public class ApiStudioAutoConfiguration {
             StudioTraceStore traceStore,
             Environment environment,
             ObjectProvider<ObjectMapper> objectMapperProvider,
-            ObjectProvider<DataSource> dataSourceProvider
+            ObjectProvider<DataSource> dataSourceProvider,
+            ObjectProvider<StudioScenario> scenarioProvider
     ) {
         ObjectMapper mapper = objectMapperProvider.getIfAvailable(ObjectMapper::new);
         boolean hasDataSource = dataSourceProvider.getIfAvailable() != null;
-        return new StudioController(properties, introspector, traceStore, environment, mapper, hasDataSource);
+        List<StudioScenario> scenarios = scenarioProvider.orderedStream().toList();
+        return new StudioController(properties, introspector, traceStore, environment, mapper, hasDataSource, scenarios);
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -95,8 +99,14 @@ public class ApiStudioAutoConfiguration {
 
         @Bean
         @ConditionalOnMissingBean
-        static StudioDataSourceProxyPostProcessor studioDataSourceProxyPostProcessor() {
-            return new StudioDataSourceProxyPostProcessor();
+        static StudioDataSourceProxyPostProcessor studioDataSourceProxyPostProcessor(Environment environment) {
+            boolean captureParams = environment.getProperty(
+                    "spring.api-studio.sql-profiler.capture-parameters", Boolean.class, true
+            );
+            boolean maskSensitive = environment.getProperty(
+                    "spring.api-studio.sql-profiler.mask-sensitive-parameters", Boolean.class, true
+            );
+            return new StudioDataSourceProxyPostProcessor(captureParams, maskSensitive);
         }
     }
 }

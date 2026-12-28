@@ -1,5 +1,6 @@
 package io.github.nhdinhdev03.apistudio.profiler;
 
+import io.github.nhdinhdev03.apistudio.autoconfigure.ApiStudioProperties;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 
@@ -12,11 +13,16 @@ import java.sql.CallableStatement;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * Pure-JDK dynamic proxy BeanPostProcessor that wraps DataSource beans to capture
- * per-request SQL statements and execution times with zero external proxy libraries.
+ * per-request SQL statements, bound PreparedStatement parameters, batch sizes, and execution times
+ * with zero external proxy libraries.
  */
 public class StudioDataSourceProxyPostProcessor implements BeanPostProcessor {
 
@@ -28,6 +34,35 @@ public class StudioDataSourceProxyPostProcessor implements BeanPostProcessor {
             "executeBatch",
             "executeLargeBatch"
     );
+
+    private static final Set<String> BATCH_METHODS = Set.of("executeBatch", "executeLargeBatch");
+
+    private static final Set<String> NUMERIC_SETTERS = Set.of(
+            "setByte", "setShort", "setInt", "setLong", "setFloat", "setDouble", "setBigDecimal", "setBoolean"
+    );
+
+    private static final Set<String> QUOTED_SETTERS = Set.of(
+            "setString", "setNString", "setDate", "setTime", "setTimestamp", "setURL"
+    );
+
+    private final boolean captureParameters;
+    private final boolean maskSensitiveParameters;
+
+    public StudioDataSourceProxyPostProcessor() {
+        this(true, true);
+    }
+
+    public StudioDataSourceProxyPostProcessor(ApiStudioProperties properties) {
+        this(
+                properties == null || properties.getSqlProfiler().isCaptureParameters(),
+                properties == null || properties.getSqlProfiler().isMaskSensitiveParameters()
+        );
+    }
+
+    public StudioDataSourceProxyPostProcessor(boolean captureParameters, boolean maskSensitiveParameters) {
+        this.captureParameters = captureParameters;
+        this.maskSensitiveParameters = maskSensitiveParameters;
+    }
 
     @Override
     public Object postProcessAfterInitialization(Object bean, String beanName) throws BeansException {
@@ -45,7 +80,7 @@ public class StudioDataSourceProxyPostProcessor implements BeanPostProcessor {
         return (DataSource) Proxy.newProxyInstance(
                 cl,
                 new Class<?>[]{DataSource.class, StudioProxyMarker.class},
-                new DataSourceInvocationHandler(target)
+                new DataSourceInvocationHandler(target, captureParameters, maskSensitiveParameters)
         );
     }
 
@@ -93,9 +128,17 @@ public class StudioDataSourceProxyPostProcessor implements BeanPostProcessor {
     private static final class DataSourceInvocationHandler implements InvocationHandler {
 
         private final DataSource target;
+        private final boolean captureParameters;
+        private final boolean maskSensitiveParameters;
 
-        private DataSourceInvocationHandler(DataSource target) {
+        private DataSourceInvocationHandler(
+                DataSource target,
+                boolean captureParameters,
+                boolean maskSensitiveParameters
+        ) {
             this.target = target;
+            this.captureParameters = captureParameters;
+            this.maskSensitiveParameters = maskSensitiveParameters;
         }
 
         @Override
@@ -119,7 +162,7 @@ public class StudioDataSourceProxyPostProcessor implements BeanPostProcessor {
             return (Connection) Proxy.newProxyInstance(
                     cl,
                     new Class<?>[]{Connection.class},
-                    new ConnectionInvocationHandler(connection)
+                    new ConnectionInvocationHandler(connection, captureParameters, maskSensitiveParameters)
             );
         }
     }
@@ -127,9 +170,17 @@ public class StudioDataSourceProxyPostProcessor implements BeanPostProcessor {
     private static final class ConnectionInvocationHandler implements InvocationHandler {
 
         private final Connection target;
+        private final boolean captureParameters;
+        private final boolean maskSensitiveParameters;
 
-        private ConnectionInvocationHandler(Connection target) {
+        private ConnectionInvocationHandler(
+                Connection target,
+                boolean captureParameters,
+                boolean maskSensitiveParameters
+        ) {
             this.target = target;
+            this.captureParameters = captureParameters;
+            this.maskSensitiveParameters = maskSensitiveParameters;
         }
 
         @Override
@@ -168,7 +219,7 @@ public class StudioDataSourceProxyPostProcessor implements BeanPostProcessor {
             T proxy = (T) Proxy.newProxyInstance(
                     cl,
                     new Class<?>[]{iface},
-                    new StatementInvocationHandler(statement, boundSql)
+                    new StatementInvocationHandler(statement, boundSql, captureParameters, maskSensitiveParameters)
             );
             return proxy;
         }
@@ -178,11 +229,22 @@ public class StudioDataSourceProxyPostProcessor implements BeanPostProcessor {
 
         private final Statement target;
         private final String boundSql;
+        private final boolean captureParameters;
+        private final boolean maskSensitiveParameters;
+        private final Map<Integer, String> boundParams = new TreeMap<>();
         private String lastBatchSql;
+        private int pendingBatchCount = 0;
 
-        private StatementInvocationHandler(Statement target, String boundSql) {
+        private StatementInvocationHandler(
+                Statement target,
+                String boundSql,
+                boolean captureParameters,
+                boolean maskSensitiveParameters
+        ) {
             this.target = target;
             this.boundSql = boundSql;
+            this.captureParameters = captureParameters;
+            this.maskSensitiveParameters = maskSensitiveParameters;
         }
 
         @Override
@@ -193,15 +255,39 @@ public class StudioDataSourceProxyPostProcessor implements BeanPostProcessor {
             }
             String name = method.getName();
 
-            if ("addBatch".equals(name) && args != null && args.length > 0 && args[0] instanceof String s) {
-                lastBatchSql = s;
+            if ("clearParameters".equals(name)) {
+                boundParams.clear();
+                return invokeTarget(target, method, args);
+            }
+
+            if (captureParameters && args != null && args.length >= 2 && args[0] instanceof Integer index) {
+                captureParameterIfSetter(name, index, args[1]);
+            }
+
+            if ("addBatch".equals(name)) {
+                pendingBatchCount++;
+                if (args != null && args.length > 0 && args[0] instanceof String s) {
+                    lastBatchSql = s;
+                }
+                return invokeTarget(target, method, args);
+            }
+
+            if ("clearBatch".equals(name)) {
+                pendingBatchCount = 0;
                 return invokeTarget(target, method, args);
             }
 
             if (EXECUTE_METHODS.contains(name)) {
                 String sql = resolveSql(args);
+                int batchCount = BATCH_METHODS.contains(name) ? pendingBatchCount : 0;
                 StudioTraceContext ctx = StudioTraceContextHolder.get();
+                List<String> paramsSnapshot = (ctx != null && captureParameters && !boundParams.isEmpty())
+                        ? new ArrayList<>(boundParams.values())
+                        : List.of();
                 if (ctx == null || sql == null || sql.isBlank()) {
+                    if (BATCH_METHODS.contains(name)) {
+                        pendingBatchCount = 0;
+                    }
                     return invokeTarget(target, method, args);
                 }
                 long start = System.nanoTime();
@@ -209,11 +295,42 @@ public class StudioDataSourceProxyPostProcessor implements BeanPostProcessor {
                     return invokeTarget(target, method, args);
                 } finally {
                     long elapsed = System.nanoTime() - start;
-                    ctx.recordSql(sql, elapsed);
+                    ctx.recordSql(sql, elapsed, paramsSnapshot, batchCount, maskSensitiveParameters);
+                    if (BATCH_METHODS.contains(name)) {
+                        pendingBatchCount = 0;
+                    }
                 }
             }
 
             return invokeTarget(target, method, args);
+        }
+
+        private void captureParameterIfSetter(String methodName, int index, Object value) {
+            if ("setNull".equals(methodName)) {
+                boundParams.put(index, "NULL");
+                return;
+            }
+            if (value == null) {
+                if (methodName.startsWith("set")) {
+                    boundParams.put(index, "NULL");
+                }
+                return;
+            }
+            if (NUMERIC_SETTERS.contains(methodName)) {
+                boundParams.put(index, String.valueOf(value));
+            } else if (QUOTED_SETTERS.contains(methodName)) {
+                String escaped = String.valueOf(value).replace("'", "''");
+                boundParams.put(index, "'" + escaped + "'");
+            } else if ("setObject".equals(methodName)) {
+                if (value instanceof Number || value instanceof Boolean) {
+                    boundParams.put(index, String.valueOf(value));
+                } else {
+                    String escaped = String.valueOf(value).replace("'", "''");
+                    boundParams.put(index, "'" + escaped + "'");
+                }
+            } else if ("setBytes".equals(methodName) || "setBlob".equals(methodName) || "setBinaryStream".equals(methodName)) {
+                boundParams.put(index, "<binary>");
+            }
         }
 
         private String resolveSql(Object[] args) {

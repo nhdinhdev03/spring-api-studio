@@ -12,14 +12,15 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 
 public class DemoJwtAuthFilter extends OncePerRequestFilter {
 
     private final DemoJwtService jwtService;
+    private final DemoAuthService authService;
 
-    public DemoJwtAuthFilter(DemoJwtService jwtService) {
+    public DemoJwtAuthFilter(DemoJwtService jwtService, DemoAuthService authService) {
         this.jwtService = jwtService;
+        this.authService = authService;
     }
 
     @Override
@@ -32,10 +33,13 @@ public class DemoJwtAuthFilter extends OncePerRequestFilter {
         if (header != null && header.startsWith("Bearer ")) {
             String token = header.substring(7).trim();
             jwtService.verifyAndParse(token).ifPresent(claims -> {
-                String subject = String.valueOf(claims.getOrDefault("sub", "user"));
-                List<SimpleGrantedAuthority> authorities = extractAuthorities(claims.get("roles"));
-                var auth = new UsernamePasswordAuthenticationToken(subject, claims, authorities);
-                SecurityContextHolder.getContext().setAuthentication(auth);
+                String jti = claims.get("jti") == null ? null : String.valueOf(claims.get("jti"));
+                if (!authService.isAccessJtiRevoked(jti)) {
+                    String subject = String.valueOf(claims.getOrDefault("sub", "user"));
+                    List<SimpleGrantedAuthority> authorities = extractAuthorities(claims.get("roles"));
+                    var auth = new UsernamePasswordAuthenticationToken(subject, claims, authorities);
+                    SecurityContextHolder.getContext().setAuthentication(auth);
+                }
             });
         }
         filterChain.doFilter(request, response);

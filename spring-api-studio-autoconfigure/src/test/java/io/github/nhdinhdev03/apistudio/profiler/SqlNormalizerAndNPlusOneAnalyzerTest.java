@@ -65,7 +65,24 @@ class SqlNormalizerAndNPlusOneAnalyzerTest {
         assertThat(result.findings()).isEmpty();
     }
 
+    @Test
+    void capturesInlinesAndMasksSensitiveParameters() {
+        StudioTraceContext ctx = new StudioTraceContext("param-test");
+        ctx.recordSql(
+                "SELECT id FROM users WHERE email = ? AND password = ?",
+                1_500_000L,
+                List.of("'alex@springstudio.dev'", "'superSecret123'"),
+                0,
+                true
+        );
+
+        SqlQueryEvent ev = ctx.snapshotEvents().get(0);
+        assertThat(ev.parameters()).containsExactly("'alex@springstudio.dev'", "'***REDACTED***'");
+        assertThat(ev.renderedSql())
+                .isEqualTo("SELECT id FROM users WHERE email = 'alex@springstudio.dev' AND password = '***REDACTED***'");
+    }
+
     private SqlQueryEvent event(int idx, String sql, String op, String table, double ms) {
-        return new SqlQueryEvent(idx, sql, SqlNormalizer.normalize(sql), op, table, ms, false, false);
+        return new SqlQueryEvent(idx, sql, sql, List.of(), SqlNormalizer.normalize(sql), op, table, ms, 0, false, false);
     }
 }

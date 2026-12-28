@@ -8,6 +8,7 @@ import io.github.nhdinhdev03.apistudio.demo.repository.ProductRepository;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -17,19 +18,48 @@ import java.util.List;
 @Configuration
 public class DemoDataSeeder {
 
+    /**
+     * H2 SQL alias invoked by GET /api/reports/revenue-slow so the real JDBC proxy
+     * measures genuine slow query execution time inside PreparedStatement.executeQuery().
+     */
+    public static int studioSleep(int millis) {
+        try {
+            Thread.sleep(Math.min(Math.max(millis, 0), 1000));
+            return millis;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return 0;
+        }
+    }
+
     @Bean
-    CommandLineRunner seedDemoData(ProductRepository productRepo, CustomerOrderRepository orderRepo) {
+    CommandLineRunner seedDemoData(
+            ProductRepository productRepo,
+            CustomerOrderRepository orderRepo,
+            JdbcTemplate jdbcTemplate
+    ) {
         return args -> {
+            try {
+                jdbcTemplate.execute(
+                        "CREATE ALIAS IF NOT EXISTS STUDIO_SLEEP FOR '"
+                                + DemoDataSeeder.class.getName() + ".studioSleep'"
+                );
+            } catch (Exception ignored) {
+                // Non-H2 databases ignore alias creation
+            }
+
             if (productRepo.count() == 0) {
                 productRepo.saveAll(List.of(
                         new Product("KEY-MECH-75", "Nimbus 75 Mechanical Keyboard", "Keyboards", new BigDecimal("129.00"), 34),
                         new Product("KEY-CAP-PBT", "Emerald Wave PBT Keycaps", "Keyboards", new BigDecimal("49.00"), 60),
+                        new Product("KEY-LOW-65", "Drift 65 Low-Profile Board", "Keyboards", new BigDecimal("149.00"), 6),
                         new Product("MOU-ERGO-PRO", "ArcLift Wireless Mouse", "Peripherals", new BigDecimal("79.50"), 42),
-                        new Product("MON-4K-27", "StudioView 27 4K Monitor", "Monitors", new BigDecimal("449.00"), 15),
+                        new Product("MON-4K-27", "StudioView 27 4K Monitor", "Monitors", new BigDecimal("449.00"), 5),
                         new Product("HUB-USB4-11", "DockCore USB4 11-Port Hub", "Accessories", new BigDecimal("119.00"), 28),
-                        new Product("AUD-ANC-02", "Pulse Quiet ANC Headset", "Audio", new BigDecimal("199.00"), 21),
+                        new Product("AUD-ANC-02", "Pulse Quiet ANC Headset", "Audio", new BigDecimal("199.00"), 8),
                         new Product("MIC-USB-CARD", "VoiceClear Cardioid Mic", "Audio", new BigDecimal("89.00"), 30),
-                        new Product("PAD-WOOL-XL", "DeskMat Merino Felt XL", "Accessories", new BigDecimal("39.00"), 75)
+                        new Product("PAD-WOOL-XL", "DeskMat Merino Felt XL", "Accessories", new BigDecimal("39.00"), 75),
+                        new Product("CAM-4K-PRO", "LensPro 4K Desk Webcam", "Peripherals", new BigDecimal("169.00"), 4)
                 ));
             }
 

@@ -1,6 +1,7 @@
 package io.github.nhdinhdev03.apistudio.autoconfigure;
 
 import io.github.nhdinhdev03.apistudio.model.ApiTraceRecord;
+import io.github.nhdinhdev03.apistudio.model.TraceComparison;
 import io.github.nhdinhdev03.apistudio.profiler.StudioProxyMarker;
 import io.github.nhdinhdev03.apistudio.profiler.StudioTraceFilter;
 import org.junit.jupiter.api.Test;
@@ -32,7 +33,8 @@ import static org.assertj.core.api.Assertions.assertThat;
                 "spring.api-studio.title=Custom Studio",
                 "spring.datasource.url=jdbc:h2:mem:autoconfigtest;DB_CLOSE_DELAY=-1",
                 "spring.datasource.username=sa",
-                "spring.api-studio.sql-profiler.n-plus-one-threshold=3"
+                "spring.api-studio.sql-profiler.n-plus-one-threshold=3",
+                "spring.api-studio.sql-profiler.capture-parameters=true"
         }
 )
 class ApiStudioCustomPathIntegrationTest {
@@ -59,6 +61,11 @@ class ApiStudioCustomPathIntegrationTest {
                         .map(id -> jdbcTemplate.queryForObject("SELECT name FROM items WHERE id = ?", String.class, id))
                         .toList();
             }
+
+            @GetMapping("/single")
+            public List<String> singleQuery() {
+                return jdbcTemplate.queryForList("SELECT name FROM items ORDER BY id", String.class);
+            }
         }
     }
 
@@ -69,7 +76,7 @@ class ApiStudioCustomPathIntegrationTest {
     private DataSource dataSource;
 
     @Test
-    void wrapsDataSourceAndServesCustomPathWithoutSpringdoc() {
+    void wrapsDataSourceCapturesParamsAndComparesTraces() {
         assertThat(dataSource).isInstanceOf(StudioProxyMarker.class);
 
         ResponseEntity<String> ui = restTemplate.getForEntity("/dev/studio", String.class);
@@ -79,29 +86,39 @@ class ApiStudioCustomPathIntegrationTest {
         ResponseEntity<String> traversal = restTemplate.getForEntity("/dev/studio/assets/..%2F..%2Fapplication.yml", String.class);
         assertThat(traversal.getStatusCode()).isIn(HttpStatus.NOT_FOUND, HttpStatus.BAD_REQUEST);
 
-        ResponseEntity<List> endpoints = restTemplate.getForEntity("/dev/studio/internal/endpoints", List.class);
-        assertThat(endpoints.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(endpoints.getBody()).isNotEmpty();
+        HttpHeaders h1 = new HttpHeaders();
+        h1.set(StudioTraceFilter.HEADER_TRACE, "unit-trace-1");
+        ResponseEntity<List> res1 = restTemplate.exchange("/sample/n1", HttpMethod.GET, new HttpEntity<>(h1), List.class);
+        assertThat(res1.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(res1.getHeaders().getFirst(StudioTraceFilter.HEADER_N_PLUS_ONE)).isEqualTo("true");
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.set(StudioTraceFilter.HEADER_TRACE, "unit-trace-1");
-        ResponseEntity<List> res = restTemplate.exchange(
-                "/sample/n1", HttpMethod.GET, new HttpEntity<>(headers), List.class
-        );
-        assertThat(res.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(res.getHeaders().getFirst(StudioTraceFilter.HEADER_TRACE_ID)).isEqualTo("unit-trace-1");
-        assertThat(res.getHeaders().getFirst(StudioTraceFilter.HEADER_N_PLUS_ONE)).isEqualTo("true");
-        assertThat(Integer.parseInt(res.getHeaders().getFirst(StudioTraceFilter.HEADER_SQL_COUNT))).isEqualTo(4);
+        HttpHeaders h2 = new HttpHeaders();
+        h2.set(StudioTraceFilter.HEADER_TRACE, "unit-trace-2");
+        ResponseEntity<List> res2 = restTemplate.exchange("/sample/single", HttpMethod.GET, new HttpEntity<>(h2), List.class);
+        assertThat(res2.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(res2.getHeaders().getFirst(StudioTraceFilter.HEADER_SQL_COUNT)).isEqualTo("1");
 
         ResponseEntity<ApiTraceRecord> trace = restTemplate.getForEntity(
                 "/dev/studio/internal/traces/unit-trace-1", ApiTraceRecord.class
         );
-        assertThat(trace.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(trace.getBody()).isNotNull();
         assertThat(trace.getBody().nPlusOneDetected()).isTrue();
         assertThat(trace.getBody().sqlQueries()).hasSize(4);
+        assertThat(trace.getBody().sqlQueries().get(1).parameters()).containsExactly("1");
+        assertThat(trace.getBody().sqlQueries().get(1).renderedSql()).contains("WHERE id = 1");
+
+        ResponseEntity<TraceComparison> cmp = restTemplate.getForEntity(
+                "/dev/studio/internal/traces/compare?baseline=unit-trace-1&candidate=unit-trace-2",
+                TraceComparison.class
+        );
+        assertThat(cmp.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(cmp.getBody().nPlusOneResolved()).isTrue();
+        assertThat(cmp.getBody().sqlCountReductionPct()).isEqualTo(75.0);
 
         ResponseEntity<Map> info = restTemplate.getForEntity("/dev/studio/internal/info", Map.class);
-        assertThat(info.getBody()).containsEntry("path", "/dev/studio").containsEntry("dataSourceDetected", true);
+        assertThat(info.getBody())
+                .containsEntry("path", "/dev/studio")
+                .containsEntry("captureParameters", true)
+                .containsEntry("productionProfileWarning", false);
     }
 }

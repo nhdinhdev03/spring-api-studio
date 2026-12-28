@@ -1,6 +1,9 @@
 spring:
   application:
     name: spring-api-studio-demo
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
   datasource:
     url: jdbc:h2:mem:studiodb;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
     username: sa
@@ -23,6 +26,8 @@ spring:
       n-plus-one-threshold: 3
       slow-query-ms: 100
       max-traces: 200
+      capture-parameters: true
+      mask-sensitive-parameters: true
 
 server:
   port: ${PORT:8080}
