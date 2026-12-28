@@ -1,0 +1,183 @@
+{
+  "properties": [
+    {
+      "name": "spring.api-studio.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Master switch to enable or disable Spring API Studio endpoints, filters, and UI.",
+      "defaultValue": true
+    },
+    {
+      "name": "spring.api-studio.path",
+      "type": "java.lang.String",
+      "description": "Base path where the embedded Studio UI and internal endpoints are mounted. Blank values or '/' fall back to '/api-studio'.",
+      "defaultValue": "/api-studio"
+    },
+    {
+      "name": "spring.api-studio.title",
+      "type": "java.lang.String",
+      "description": "Title displayed in the Studio header and browser tab.",
+      "defaultValue": "Spring API Studio"
+    },
+    {
+      "name": "spring.api-studio.open-api-path",
+      "type": "java.lang.String",
+      "description": "OpenAPI JSON specification path used to enrich endpoint metadata when present.",
+      "defaultValue": "/v3/api-docs"
+    },
+    {
+      "name": "spring.api-studio.trace-all-requests",
+      "type": "java.lang.Boolean",
+      "description": "When true, traces every HTTP request even without the X-Api-Studio-Trace header.",
+      "defaultValue": false
+    },
+    {
+      "name": "spring.api-studio.allow-in-production",
+      "type": "java.lang.Boolean",
+      "description": "Explicit opt-in override allowing Spring API Studio to activate when an active profile matches blocked-profiles.",
+      "defaultValue": false
+    },
+    {
+      "name": "spring.api-studio.blocked-profiles",
+      "type": "java.util.List<java.lang.String>",
+      "description": "Profile names/tokens that automatically disable Spring API Studio unless allow-in-production is true. Active profiles are tokenized on '-', '_', and '.'.",
+      "defaultValue": ["prod", "production", "prd"]
+    },
+    {
+      "name": "spring.api-studio.exclude-paths",
+      "type": "java.util.List<java.lang.String>",
+      "description": "Ant path patterns (relative to the servlet context path) excluded from request tracing.",
+      "defaultValue": ["/actuator/**", "/swagger-ui/**", "/v3/api-docs/**", "/favicon.ico"]
+    },
+    {
+      "name": "spring.api-studio.max-response-buffer-bytes",
+      "type": "java.lang.Integer",
+      "description": "Maximum response body bytes buffered for explicitly traced requests before switching to pass-through streaming.",
+      "defaultValue": 1048576
+    },
+    {
+      "name": "spring.api-studio.suppress-headers-on-auth-failure",
+      "type": "java.lang.Boolean",
+      "description": "When true, omits profiler metric headers (Duration-Ms, Sql-Count, Sql-Time-Ms, NPlusOne) on 401 and 403 responses.",
+      "defaultValue": true
+    },
+    {
+      "name": "spring.api-studio.sql-profiler.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Enables JDBC DataSource wrapping for per-request SQL and N+1 detection.",
+      "defaultValue": true
+    },
+    {
+      "name": "spring.api-studio.sql-profiler.n-plus-one-threshold",
+      "type": "java.lang.Integer",
+      "description": "Minimum repeated normalized SELECT executions in one request to trigger an N+1 finding (minimum 2).",
+      "defaultValue": 3
+    },
+    {
+      "name": "spring.api-studio.sql-profiler.duplicate-query-threshold",
+      "type": "java.lang.Integer",
+      "description": "Minimum identical rendered SELECT executions in one request to trigger a duplicate query finding (minimum 2).",
+      "defaultValue": 2
+    },
+    {
+      "name": "spring.api-studio.sql-profiler.large-result-threshold",
+      "type": "java.lang.Integer",
+      "description": "Row count threshold above which a query result set is highlighted as large (minimum 1).",
+      "defaultValue": 500
+    },
+    {
+      "name": "spring.api-studio.sql-profiler.slow-query-ms",
+      "type": "java.lang.Long",
+      "description": "Duration threshold in milliseconds above which a SQL statement is marked slow (minimum 1).",
+      "defaultValue": 100
+    },
+    {
+      "name": "spring.api-studio.sql-profiler.max-traces",
+      "type": "java.lang.Integer",
+      "description": "Maximum number of recent API trace records retained in memory (minimum 10).",
+      "defaultValue": 200
+    },
+    {
+      "name": "spring.api-studio.sql-profiler.max-queries-per-request",
+      "type": "java.lang.Integer",
+      "description": "Maximum number of SQL events stored per trace before truncation while continuing to count totals (minimum 10).",
+      "defaultValue": 500
+    },
+    {
+      "name": "spring.api-studio.sql-profiler.capture-parameters",
+      "type": "java.lang.Boolean",
+      "description": "Captures bound PreparedStatement parameters for inline SQL preview during traced requests.",
+      "defaultValue": true
+    },
+    {
+      "name": "spring.api-studio.sql-profiler.mask-sensitive-parameters",
+      "type": "java.lang.Boolean",
+      "description": "Masks potentially sensitive SQL parameter values (passwords, tokens, secrets) in previews.",
+      "defaultValue": true
+    },
+    {
+      "name": "spring.api-studio.sql-profiler.capture-stack-trace",
+      "type": "java.lang.Boolean",
+      "description": "Captures application call-site stack frames and detects OSIV lazy loading on traced SQL executions.",
+      "defaultValue": true
+    },
+    {
+      "name": "spring.api-studio.sql-profiler.base-packages",
+      "type": "java.util.List<java.lang.String>",
+      "description": "Optional package prefixes identifying application frames in SQL stack traces. Auto-inferred from AutoConfigurationPackages when empty.",
+      "defaultValue": []
+    },
+    {
+      "name": "spring.api-studio.sql-profiler.track-row-count",
+      "type": "java.lang.Boolean",
+      "description": "Tracks ResultSet rows iterated and DML affected row counts during traced requests.",
+      "defaultValue": true
+    },
+    {
+      "name": "spring.api-studio.sql-profiler.explain.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Opt-in toggle enabling safe read-only EXPLAIN plan inspection for recorded SELECT queries.",
+      "defaultValue": false
+    },
+    {
+      "name": "spring.api-studio.sql-profiler.explain.analyze",
+      "type": "java.lang.Boolean",
+      "description": "When true, runs EXPLAIN ANALYZE inside a rolled-back read-only transaction when supported by the database dialect.",
+      "defaultValue": false
+    },
+    {
+      "name": "spring.api-studio.sql-profiler.explain.timeout-seconds",
+      "type": "java.lang.Integer",
+      "description": "Statement query timeout in seconds applied when running EXPLAIN (minimum 1).",
+      "defaultValue": 5
+    }
+  ],
+  "hints": [
+    {
+      "name": "spring.api-studio.blocked-profiles",
+      "values": [
+        {
+          "value": "prod",
+          "description": "Standard production profile token (also matches prod-us, prod_eu, etc.)."
+        },
+        {
+          "value": "production",
+          "description": "Full production profile token (also matches production-k8s, etc.)."
+        },
+        {
+          "value": "prd",
+          "description": "Short production profile token (also matches prd_eu, etc.)."
+        }
+      ]
+    },
+    {
+      "name": "spring.api-studio.exclude-paths",
+      "values": [
+        { "value": "/actuator/**" },
+        { "value": "/swagger-ui/**" },
+        { "value": "/v3/api-docs/**" },
+        { "value": "/favicon.ico" },
+        { "value": "/health/**" }
+      ]
+    }
+  ]
+}
