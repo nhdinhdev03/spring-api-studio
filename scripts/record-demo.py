@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """
-Records real v0.2.0 screenshots, animated demo.gif, and social-preview.png
+Records real screenshots, animated demo.gif, and social-preview.png
 directly from the running Spring API Studio demo application using Playwright + Pillow.
 """
+import argparse
 import base64
 import io
 import os
+import re
+import shutil
+import socket
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 from pathlib import Path
@@ -17,15 +22,74 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS_DIR = ROOT / "docs" / "assets"
 ASSETS_DIR.mkdir(parents=True, exist_ok=True)
-JAR_PATH = ROOT / "spring-api-studio-demo" / "target" / "spring-api-studio-demo-0.2.0.jar"
-BASE_URL = "http://127.0.0.1:8080"
+DEMO_TARGET_DIR = ROOT / "spring-api-studio-demo" / "target"
+JAR_PATTERN = re.compile(r"^spring-api-studio-demo-(.+)\.jar$")
+SKIP_SUFFIXES = (".jar.original", "-sources.jar", "-javadoc.jar", "-tests.jar")
 
 
-def wait_for_server(timeout_s=60):
+def parse_version_key(version: str):
+    parts = re.split(r"[.-]", version)
+    key = []
+    for part in parts:
+        if part.isdigit():
+            key.append((1, int(part), ""))
+        else:
+            key.append((0, 0, part))
+    return tuple(key)
+
+
+def discover_demo_jar(target_dir: Path = DEMO_TARGET_DIR):
+    if not target_dir.is_dir():
+        return None, None
+    candidates = []
+    for path in target_dir.iterdir():
+        if not path.is_file():
+            continue
+        name = path.name
+        if any(name.endswith(sfx) for sfx in SKIP_SUFFIXES):
+            continue
+        match = JAR_PATTERN.match(name)
+        if not match:
+            continue
+        version = match.group(1)
+        candidates.append((parse_version_key(version), path.stat().st_mtime, path, version))
+    if not candidates:
+        return None, None
+    candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    _, _, best_path, best_version = candidates[0]
+    return best_path, best_version
+
+
+def resolve_port(requested_port: int) -> int:
+    if requested_port > 0:
+        return requested_port
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def resolve_chrome_executable():
+    env_path = os.environ.get("CHROME_PATH")
+    if env_path and os.path.exists(env_path):
+        return env_path
+    for candidate in (
+        shutil.which("google-chrome"),
+        shutil.which("chromium"),
+        shutil.which("chromium-browser"),
+        "/usr/bin/google-chrome",
+    ):
+        if candidate and os.path.exists(candidate):
+            return candidate
+    return None
+
+
+def wait_for_server(proc, base_url: str, timeout_s: int = 60) -> bool:
     deadline = time.time() + timeout_s
     while time.time() < deadline:
+        if proc.poll() is not None:
+            return False
         try:
-            with urllib.request.urlopen(f"{BASE_URL}/api-studio/internal/info", timeout=2) as resp:
+            with urllib.request.urlopen(f"{base_url}/api-studio/internal/info", timeout=2) as resp:
                 if resp.status == 200:
                     return True
         except Exception:
@@ -87,7 +151,14 @@ def capture_frame(page, frames, durations, step_num, total_steps, label, duratio
     durations.append(duration_ms)
 
 
-def generate_social_preview(browser, n1_png_path):
+def click_lab_step(page, scenario_id: str, step_idx: int):
+    selector = f'[data-sc-id="{scenario_id}"][data-sc-idx="{step_idx}"][data-sc-run="1"]'
+    locator = page.locator(selector)
+    locator.scroll_into_view_if_needed()
+    locator.click()
+
+
+def generate_social_preview(browser, n1_png_path: Path, version: str):
     n1_b64 = base64.b64encode(n1_png_path.read_bytes()).decode("ascii")
     html = f"""<!DOCTYPE html>
 <html>
@@ -167,14 +238,14 @@ def generate_social_preview(browser, n1_png_path):
           <path d="M13.8 3L5.6 13.4H11.4L10.2 21L18.4 10.6H12.6L13.8 3Z" fill="#10B981"/>
         </svg>
       </div>
-      <span class="repo-tag">spring-api-studio · v0.2.0</span>
+      <span class="repo-tag">spring-api-studio · v{version}</span>
     </div>
     <h1>Spring <span>API Studio</span></h1>
-    <p class="subtitle">Drop-in Spring Boot 3 Starter with Guided Practice Labs, Multi-Role JWT Switcher, Bound SQL Params &amp; N+1 Trace Compare.</p>
+    <p class="subtitle">Drop-in Spring Boot 3 Starter with JUnit 5 CI SQL Gate, 7 Guided Labs, Stack-Trace Origin, Read-Only EXPLAIN &amp; N+1 Trace Compare.</p>
     <div class="pills">
-      <span class="pill green">6 Interactive Labs</span>
-      <span class="pill sky">Bound SQL Params</span>
-      <span class="pill violet">USER / ADMIN Switcher</span>
+      <span class="pill green">7 Interactive Labs</span>
+      <span class="pill sky">CI SQL Regression Gate</span>
+      <span class="pill violet">Origin &amp; EXPLAIN</span>
       <span class="pill rose">7 → 1 SQL Compare</span>
     </div>
   </div>
@@ -197,65 +268,100 @@ def generate_social_preview(browser, n1_png_path):
     page.close()
 
 
+def parse_args():
+    parser = argparse.ArgumentParser(description="Record Spring API Studio demo screenshots, GIF, and banner.")
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=0,
+        help="TCP port for the demo server (default: 0 to pick an ephemeral free port).",
+    )
+    return parser.parse_args()
+
+
 def main():
-    if not JAR_PATH.exists():
-        print(f"ERROR: Demo jar not found at {JAR_PATH}", file=sys.stderr)
+    args = parse_args()
+    if args.port < 0 or args.port > 65535:
+        print(f"ERROR: Invalid --port value {args.port}; expected 0..65535.", file=sys.stderr)
         sys.exit(1)
 
-    print("Starting spring-api-studio-demo v0.2.0 on port 8080...")
+    jar_path, version = discover_demo_jar()
+    if jar_path is None:
+        print(
+            f"ERROR: No runnable spring-api-studio-demo-*.jar found in {DEMO_TARGET_DIR}. "
+            "Run 'mvn -DskipTests package' first.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    port = resolve_port(args.port)
+    base_url = f"http://127.0.0.1:{port}"
+    chrome_path = resolve_chrome_executable()
+
+    print(f"Starting {jar_path.name} (v{version}) on {base_url} ...")
+    log_file = tempfile.NamedTemporaryFile(mode="w+", prefix="studio-demo-", suffix=".log", delete=False)
+    log_path = Path(log_file.name)
     proc = subprocess.Popen(
-        ["java", "-jar", str(JAR_PATH), "--server.port=8080"],
-        stdout=subprocess.PIPE,
+        ["java", "-jar", str(jar_path), f"--server.port={port}"],
+        stdout=log_file,
         stderr=subprocess.STDOUT,
         text=True,
     )
     try:
-        if not wait_for_server(60):
-            out = proc.stdout.read() if proc.stdout else ""
-            print("ERROR: Demo server failed to start:\n", out, file=sys.stderr)
+        if not wait_for_server(proc, base_url, timeout_s=60):
+            log_file.flush()
+            output = log_path.read_text(encoding="utf-8", errors="replace")[-8000:]
+            print(f"ERROR: Demo server failed to start (exit={proc.poll()}):\n{output}", file=sys.stderr)
             sys.exit(1)
-        print("Server is live! Recording v0.2.0 screenshots & GIF...")
+
+        if chrome_path:
+            print(f"Server is live! Launching Chromium from {chrome_path} to record v{version} assets...")
+        else:
+            print(f"Server is live! Launching Playwright bundled Chromium to record v{version} assets...")
 
         frames = []
         durations = []
-        total = 6
+        total = 7
 
         with sync_playwright() as p:
-            browser = p.chromium.launch(
-                executable_path="/usr/bin/google-chrome",
-                headless=True,
-                args=["--no-sandbox", "--disable-dev-shm-usage"],
-            )
+            launch_kwargs = {
+                "headless": True,
+                "args": ["--no-sandbox", "--disable-dev-shm-usage"],
+            }
+            if chrome_path:
+                launch_kwargs["executable_path"] = chrome_path
+
+            browser = p.chromium.launch(**launch_kwargs)
             page = browser.new_page(viewport={"width": 1280, "height": 760})
-            page.goto(f"{BASE_URL}/api-studio", wait_until="networkidle")
+            page.goto(f"{base_url}/api-studio", wait_until="networkidle")
             page.wait_for_selector(".ep-item", timeout=10000)
             page.wait_for_selector("#labs-count", timeout=10000)
             page.wait_for_timeout(600)
 
-            # Step 1: Guided Practice Labs sidebar + Login USER
+            # Step 1: Guided Practice Labs sidebar + Login USER (n-plus-one-lab step 0)
             page.click('.stab[data-stab="labs"]')
             page.wait_for_timeout(450)
-            page.locator('.lab-step-row .lab-run-btn').first.click()
+            click_lab_step(page, "n-plus-one-lab", 0)
             page.wait_for_selector("#jwt-pill-text:not(:text('No Token'))", timeout=10000)
             page.wait_for_timeout(500)
             page.screenshot(path=str(ASSETS_DIR / "screenshot-console.png"), type="png")
-            capture_frame(page, frames, durations, 1, total, "Guided Labs: Login USER → JWT auto-captured + assertions", 1900)
+            capture_frame(page, frames, durations, 1, total, "Guided Labs (7): Login USER → JWT auto-captured + assertions", 1900)
 
-            # Step 2: Run N+1 endpoint -> expand row #2 to reveal bound params & fix suggestion
-            page.locator('.lab-step-row .lab-run-btn').nth(1).click()
+            # Step 2: Run N+1 endpoint (n-plus-one-lab step 1) -> expand row #2 for bound params & origin
+            click_lab_step(page, "n-plus-one-lab", 1)
             page.wait_for_selector("#btn-sql-pill.n1", timeout=10000)
             page.click("#btn-sql-pill")
             page.wait_for_timeout(350)
-            page.locator('.sql-row').nth(1).click()
+            page.locator(".sql-row").nth(1).click()
             page.wait_for_timeout(450)
             n1_path = ASSETS_DIR / "screenshot-nplusone.png"
             page.screenshot(path=str(n1_path), type="png")
-            capture_frame(page, frames, durations, 2, total, "N+1 detected (7 SQL) — click row to inspect bound params", 2600)
+            capture_frame(page, frames, durations, 2, total, "N+1 detected (7 SQL) — bound params, origin & fix hints", 2600)
 
-            # Step 3: Set Baseline & run Optimized JOIN FETCH
+            # Step 3: Set Baseline & run Optimized JOIN FETCH (n-plus-one-lab step 3)
             page.click("#btn-mark-baseline")
             page.wait_for_timeout(200)
-            page.locator('.lab-step-row .lab-run-btn').nth(3).click()
+            click_lab_step(page, "n-plus-one-lab", 3)
             page.wait_for_function("() => document.getElementById('kpi-sql-count')?.textContent?.trim() === '1'", timeout=10000)
             page.wait_for_timeout(450)
             page.screenshot(path=str(ASSETS_DIR / "screenshot-optimized.png"), type="png")
@@ -268,22 +374,37 @@ def main():
             page.screenshot(path=str(ASSETS_DIR / "screenshot-compare.png"), type="png")
             capture_frame(page, frames, durations, 4, total, "Trace Compare: -85.7% SQL queries (7 → 1) & N+1 RESOLVED", 2600)
 
-            # Step 5: RBAC Switcher -> login ADMIN -> open JWT Inspector showing both sessions
-            admin_login = page.locator('.lab-card').nth(1).locator('.lab-run-btn').nth(2)
-            admin_login.click()
+            # Step 5: RBAC Switcher -> login ADMIN (rbac-jwt-lab step 2) -> JWT Inspector
+            click_lab_step(page, "rbac-jwt-lab", 2)
             page.wait_for_function("() => document.getElementById('jwt-pill-text')?.textContent?.includes('ADMIN')", timeout=10000)
             page.click('.itab[data-itab="jwt"]')
             page.wait_for_timeout(450)
             page.screenshot(path=str(ASSETS_DIR / "screenshot-jwt.png"), type="png")
             capture_frame(page, frames, durations, 5, total, "Multi-role JWT Switcher: toggle USER ↔ ADMIN in 1 click", 2200)
 
-            # Step 6: Slow SQL lab (>100ms amber badge)
-            slow_btn = page.locator('.lab-card').nth(2).locator('.lab-run-btn').nth(1)
-            slow_btn.click()
+            # Step 6: Slow SQL lab (slow-sql-lab step 1, single ~135ms sleep)
+            click_lab_step(page, "slow-sql-lab", 1)
             page.wait_for_function("() => document.getElementById('kpi-slow-count')?.textContent?.trim() === '1'", timeout=10000)
             page.click('.itab[data-itab="sql"]')
             page.wait_for_timeout(450)
-            capture_frame(page, frames, durations, 6, total, "Slow Query Lab catches >100ms JDBC query with bound delay", 2300)
+            capture_frame(page, frames, durations, 6, total, "Slow Query Lab catches >100ms JDBC query (single sleep)", 2300)
+
+            # Step 7: Duplicate Query & Read-Only EXPLAIN lab (duplicate-explain-lab step 1)
+            click_lab_step(page, "duplicate-explain-lab", 1)
+            page.wait_for_function(
+                "() => Number(document.getElementById('kpi-dup-count')?.textContent?.trim() || '0') > 0",
+                timeout=10000,
+            )
+            page.click('.itab[data-itab="sql"]')
+            page.wait_for_timeout(350)
+            page.locator(".sql-row").first.click()
+            page.wait_for_timeout(300)
+            explain_btn = page.locator("button[data-explain-idx]").first
+            if explain_btn.count() > 0:
+                explain_btn.click()
+                page.wait_for_selector(".explain-plan", timeout=10000)
+                page.wait_for_timeout(400)
+            capture_frame(page, frames, durations, 7, total, "Duplicate Exact Query (DUP) + opt-in read-only EXPLAIN", 2500)
 
             page.close()
 
@@ -300,16 +421,21 @@ def main():
             )
 
             print("Generating docs/assets/social-preview.png ...")
-            generate_social_preview(browser, n1_path)
+            generate_social_preview(browser, n1_path, version)
             browser.close()
 
-        print(f"Done! demo.gif size: {gif_path.stat().st_size / 1024:.1f} KB, frames: {len(frames)}")
+        print(f"Done! v{version} demo.gif size: {gif_path.stat().st_size / 1024:.1f} KB, frames: {len(frames)}")
     finally:
         proc.terminate()
         try:
             proc.wait(timeout=10)
         except subprocess.TimeoutExpired:
             proc.kill()
+        log_file.close()
+        try:
+            log_path.unlink(missing_ok=True)
+        except OSError:
+            pass
         print("Demo server stopped cleanly.")
 
 
