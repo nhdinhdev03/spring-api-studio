@@ -1,0 +1,2 @@
+org.springframework.test.context.ContextCustomizerFactory=\
+io.github.nhdinhdev03.apistudio.test.SqlProfilerTestContextCustomizerFactory
