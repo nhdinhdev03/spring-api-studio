@@ -13,6 +13,7 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 
 import javax.sql.DataSource;
 import java.util.List;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -45,7 +46,7 @@ class SqlProfilerDataJpaSliceTest {
         assertThat(dataSource).isInstanceOf(StudioProxyMarker.class);
 
         SqlProfilerSession.CaptureResult<List<TestBook>> capture =
-                SqlProfilerSession.capture((java.util.function.Supplier<List<TestBook>>) bookRepository::findAll);
+                SqlProfilerSession.capture((Supplier<List<TestBook>>) bookRepository::findAll);
         assertThat(capture.value()).hasSize(2);
         SqlTraceAssert.assertThat(capture.trace())
                 .hasNoNPlusOne()

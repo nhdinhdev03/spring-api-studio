@@ -6,13 +6,14 @@ import jakarta.servlet.AsyncContext;
 import jakarta.servlet.AsyncEvent;
 import jakarta.servlet.AsyncListener;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockAsyncContext;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -130,7 +131,7 @@ class StudioTraceFilterWebMvcTest {
             MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/secret");
             req.addHeader(StudioTraceFilter.HEADER_TRACE, "auth-" + authStatus);
             MockHttpServletResponse res = new MockHttpServletResponse();
-            suppressFilter.doFilter(req, res, (r, s) -> ((jakarta.servlet.http.HttpServletResponse) s).setStatus(authStatus));
+            suppressFilter.doFilter(req, res, (r, s) -> ((HttpServletResponse) s).setStatus(authStatus));
             assertThat(res.getHeader(StudioTraceFilter.HEADER_SQL_COUNT)).isNull();
             assertThat(res.getHeader(StudioTraceFilter.HEADER_DURATION_MS)).isNull();
             assertThat(res.getHeader(StudioTraceFilter.HEADER_N_PLUS_ONE)).isNull();
@@ -142,7 +143,7 @@ class StudioTraceFilterWebMvcTest {
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/secret");
         req.addHeader(StudioTraceFilter.HEADER_TRACE, "auth-exposed");
         MockHttpServletResponse res = new MockHttpServletResponse();
-        exposeFilter.doFilter(req, res, (r, s) -> ((jakarta.servlet.http.HttpServletResponse) s).setStatus(403));
+        exposeFilter.doFilter(req, res, (r, s) -> ((HttpServletResponse) s).setStatus(403));
         assertThat(res.getHeader(StudioTraceFilter.HEADER_SQL_COUNT)).isEqualTo("0");
     }
 
@@ -196,7 +197,7 @@ class StudioTraceFilterWebMvcTest {
 
         // Trigger listeners directly in case MockAsyncContext.complete() doesn't fire them automatically.
         if (store.findById("async-listener-trace").isEmpty()
-                && asyncCtx instanceof org.springframework.mock.web.MockAsyncContext mockAsync) {
+                && asyncCtx instanceof MockAsyncContext mockAsync) {
             for (AsyncListener listener : mockAsync.getListeners()) {
                 listener.onComplete(new AsyncEvent(asyncCtx));
             }

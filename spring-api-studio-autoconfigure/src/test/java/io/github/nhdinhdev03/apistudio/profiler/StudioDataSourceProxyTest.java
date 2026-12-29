@@ -11,6 +11,7 @@ import org.springframework.jdbc.datasource.SmartDataSource;
 
 import javax.sql.DataSource;
 import java.io.Closeable;
+import java.io.PrintWriter;
 import java.io.StringReader;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
@@ -24,6 +25,7 @@ import java.sql.Statement;
 import java.sql.Types;
 import java.util.List;
 import java.util.UUID;
+import java.util.logging.Logger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -88,12 +90,12 @@ class StudioDataSourceProxyTest {
                 }
 
                 @Override
-                public java.io.PrintWriter getLogWriter() throws SQLException {
+                public PrintWriter getLogWriter() throws SQLException {
                     return raw.getLogWriter();
                 }
 
                 @Override
-                public void setLogWriter(java.io.PrintWriter out) throws SQLException {
+                public void setLogWriter(PrintWriter out) throws SQLException {
                     raw.setLogWriter(out);
                 }
 
@@ -108,8 +110,8 @@ class StudioDataSourceProxyTest {
                 }
 
                 @Override
-                public java.util.logging.Logger getParentLogger() {
-                    return java.util.logging.Logger.getGlobal();
+                public Logger getParentLogger() {
+                    return Logger.getGlobal();
                 }
 
                 @Override

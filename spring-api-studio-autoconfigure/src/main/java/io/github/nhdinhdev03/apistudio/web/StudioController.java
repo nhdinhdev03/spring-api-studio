@@ -436,7 +436,7 @@ public class StudioController {
 
     private String renderIndex(String basePath, String title, String safeConfigJson) {
         Matcher matcher = TEMPLATE_TOKEN_PATTERN.matcher(indexTemplate);
-        StringBuffer sb = new StringBuffer(indexTemplate.length() + safeConfigJson.length() + 128);
+        StringBuilder sb = new StringBuilder(indexTemplate.length() + safeConfigJson.length() + 128);
         String escapedBase = escapeHtml(basePath);
         String escapedTitle = escapeHtml(title);
 

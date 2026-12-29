@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
@@ -172,7 +173,7 @@ public class OrderController {
     ) {
         CustomerOrder order = orderRepository.findByIdWithItems(id)
                 .orElseThrow(() -> new NoSuchElementException("Order #" + id + " was not found."));
-        String target = request.status().trim().toUpperCase(java.util.Locale.ROOT);
+        String target = request.status().trim().toUpperCase(Locale.ROOT);
         Set<String> allowed = ALLOWED_TRANSITIONS.getOrDefault(order.getStatus(), Set.of());
         if (!allowed.contains(target)) {
             throw new IllegalStateException(

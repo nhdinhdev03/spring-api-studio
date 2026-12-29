@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Locale;
 import java.util.NoSuchElementException;
 
 @RestController
@@ -111,7 +112,7 @@ public class ProductController {
             throw new IllegalStateException("Product SKU '" + request.sku() + "' already exists.");
         }
         Product saved = productRepository.save(new Product(
-                request.sku().trim().toUpperCase(java.util.Locale.ROOT),
+                request.sku().trim().toUpperCase(Locale.ROOT),
                 request.name().trim(),
                 request.category().trim(),
                 request.price(),
