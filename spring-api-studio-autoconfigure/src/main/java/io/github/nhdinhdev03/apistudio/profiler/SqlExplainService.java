@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -128,16 +129,16 @@ public class SqlExplainService {
         }
     }
 
-    private static java.util.Optional<SqlQueryEvent> findQuery(ApiTraceRecord trace, int queryIndex) {
+    private static Optional<SqlQueryEvent> findQuery(ApiTraceRecord trace, int queryIndex) {
         if (trace.sqlQueries() == null) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
         for (SqlQueryEvent event : trace.sqlQueries()) {
             if (event.index() == queryIndex) {
-                return java.util.Optional.of(event);
+                return Optional.of(event);
             }
         }
-        return java.util.Optional.empty();
+        return Optional.empty();
     }
 
     private static String validateAndPrepareSql(SqlQueryEvent query) {
@@ -157,6 +158,16 @@ public class SqlExplainService {
         }
 
         List<Token> sig = SqlNormalizer.significantTokens(SqlNormalizer.tokenize(candidate));
+        boolean hasWith = false;
+        for (Token t : sig) {
+            if (t.isWord("WITH")) {
+                hasWith = true;
+                break;
+            }
+            if (!t.isPunct("(")) {
+                break;
+            }
+        }
         int trailingSemicolonStart = -1;
         for (int i = 0; i < sig.size(); i++) {
             Token tok = sig.get(i);
@@ -168,6 +179,9 @@ public class SqlExplainService {
             } else if (tok.type() == TokenType.PLACEHOLDER) {
                 throw new IllegalArgumentException(
                         "Cannot EXPLAIN a query with unbound '?' placeholders. Enable capture-parameters.");
+            } else if (hasWith && i > 0 && sig.get(i - 1).isPunct("(") && isWriteKeyword(tok)) {
+                throw new IllegalArgumentException(
+                        "Writable CTE / data-modifying subquery (" + tok.text() + ") is not allowed for EXPLAIN.");
             }
         }
 
@@ -175,6 +189,12 @@ public class SqlExplainService {
                 ? candidate.substring(0, trailingSemicolonStart)
                 : candidate;
         return prepared.trim();
+    }
+
+    private static boolean isWriteKeyword(Token tok) {
+        return tok.isWord("INSERT") || tok.isWord("UPDATE") || tok.isWord("DELETE")
+                || tok.isWord("MERGE") || tok.isWord("CREATE") || tok.isWord("ALTER")
+                || tok.isWord("DROP") || tok.isWord("TRUNCATE");
     }
 
     private String executeExplain(Connection conn, String explainSql) throws SQLException {

@@ -10,6 +10,9 @@ import io.github.nhdinhdev03.apistudio.profiler.SqlExplainService;
 import io.github.nhdinhdev03.apistudio.profiler.StudioTraceStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.converter.ByteArrayHttpMessageConverter;
+import org.springframework.http.converter.StringHttpMessageConverter;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockServletContext;
@@ -17,9 +20,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.support.GenericWebApplicationContext;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import javax.sql.DataSource;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.Statement;
 import java.util.List;
@@ -75,12 +80,11 @@ class StudioControllerWebMvcTest {
         );
         controller.registerRoutes(mapping);
 
-        org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter adapter =
-                new org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter();
+        RequestMappingHandlerAdapter adapter = new RequestMappingHandlerAdapter();
         adapter.setMessageConverters(List.of(
-                new org.springframework.http.converter.ByteArrayHttpMessageConverter(),
-                new org.springframework.http.converter.StringHttpMessageConverter(java.nio.charset.StandardCharsets.UTF_8),
-                new org.springframework.http.converter.json.MappingJackson2HttpMessageConverter(objectMapper)
+                new ByteArrayHttpMessageConverter(),
+                new StringHttpMessageConverter(StandardCharsets.UTF_8),
+                new MappingJackson2HttpMessageConverter(objectMapper)
         ));
         adapter.setApplicationContext(wac);
         adapter.afterPropertiesSet();
@@ -185,10 +189,15 @@ class StudioControllerWebMvcTest {
         SqlQueryEvent redacted = new SqlQueryEvent(3, "SELECT id FROM widgets WHERE name = ?",
                 "SELECT id FROM widgets WHERE name = '***REDACTED***'", List.of("'***REDACTED***'"),
                 "SELECT id FROM widgets WHERE name = ?", "SELECT", "widgets", 1.0, 0, false, false);
+        SqlQueryEvent writableCte = new SqlQueryEvent(4,
+                "WITH d AS (DELETE FROM widgets WHERE id = 1 RETURNING id) SELECT id FROM d",
+                "WITH d AS (DELETE FROM widgets WHERE id = 1 RETURNING id) SELECT id FROM d",
+                List.of(), "WITH d AS (DELETE FROM widgets WHERE id = ? RETURNING id) SELECT id FROM d",
+                "SELECT", "d", 1.0, 0, false, false);
 
         traceStore.record(new ApiTraceRecord(
                 "ex-trace", "GET", "/test", null, 200, 5.0, "2026-12-28T00:00:00Z",
-                3, 3.2, 0, false, List.of(), List.of(validSelect, dml, redacted)
+                4, 4.2, 0, false, List.of(), List.of(validSelect, dml, redacted, writableCte)
         ));
 
         // 200 valid SELECT
@@ -199,10 +208,12 @@ class StudioControllerWebMvcTest {
         assertThat(plan.get("dialect").asText()).isEqualTo("h2");
         assertThat(plan.get("rawPlan").asText()).isNotBlank();
 
-        // 400 non-SELECT & redacted
+        // 400 non-SELECT, redacted, & writable CTE
         mockMvc.perform(post("/api-studio/internal/traces/ex-trace/queries/2/explain"))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(post("/api-studio/internal/traces/ex-trace/queries/3/explain"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api-studio/internal/traces/ex-trace/queries/4/explain"))
                 .andExpect(status().isBadRequest());
 
         // 404 missing trace / query
